@@ -3,13 +3,13 @@
 {\colortbl ;\red0\green0\blue0;\red0\green0\blue238;}
 \f0\fs28\b Integra CDC-3.4\b0\fs20\par
 \par
-DriverWorks driver for the Integra \b CDC-3.4\b0  six-disc CD changer. Presents to Control4 as a \b Disc Changer\b0  proxy. Controls the changer over \b RS-232\b0  (two-way) and \b IR\b0  (one-way), and can use both at once.\par
+DriverWorks driver for the Integra \b CDC-3.4\b0  six-disc CD changer. Presents to Control4 as a \b Disc Changer\b0  proxy. Controls the changer over \b RS-232\b0  (two-way, the default) or \b IR\b0  (one-way). Serial control follows Onkyo's \i Integra Serial Communication Protocol for CD Player/CD Changer\i0 , version 1.00.\par
 \par
 \fs24\b Contents\b0\fs20\par
 \par
 \bullet  {\field{\*\fldinst{HYPERLINK \\l "Quickstart"}}{\fldrslt{\cf2\ul Quick start}}}\par
 \bullet  {\field{\*\fldinst{HYPERLINK \\l "Connections"}}{\fldrslt{\cf2\ul Connections}}}\par
-\bullet  {\field{\*\fldinst{HYPERLINK \\l "Serial"}}{\fldrslt{\cf2\ul About the serial protocol}}}\par
+\bullet  {\field{\*\fldinst{HYPERLINK \\l "Method"}}{\fldrslt{\cf2\ul Serial or IR}}}\par
 \bullet  {\field{\*\fldinst{HYPERLINK \\l "Properties"}}{\fldrslt{\cf2\ul Properties}}}\par
 \bullet  {\field{\*\fldinst{HYPERLINK \\l "Actions"}}{\fldrslt{\cf2\ul Actions}}}\par
 \bullet  {\field{\*\fldinst{HYPERLINK \\l "Events"}}{\fldrslt{\cf2\ul Events}}}\par
@@ -18,67 +18,67 @@ DriverWorks driver for the Integra \b CDC-3.4\b0  six-disc CD changer. Presents 
 \fs24\b {\*\bkmkstart Quickstart}Quick start{\*\bkmkend Quickstart}\b0\fs20\par
 \par
 1. Connect the changer's rear \b RS 232\b0  port to a controller serial port with a \b null-modem\b0  cable (Integra specifies male-to-male null modem). Bind \b Serial RS-232\b0 .\par
-2. Put an IR emitter on the changer's IR window or its rear IR IN, and bind \b IR\b0 . Recommended even with serial: see Control Method.\par
-3. Bind the audio output you cabled (Analog, Coaxial or Optical) to the receiver input.\par
-4. Leave \b ISCP Unit Type\b0  on Auto-detect. About 5 seconds after the driver loads it finds the changer by itself; \b Detected Unit Type\b0  then shows the result. Or run \b Detect Serial Protocol\b0 .\par
+2. Bind the audio output you cabled (Analog, Coaxial or Optical) to the receiver input.\par
+3. Check \b Serial Link\b0  reads OK, or run \b Get Device Status\b0 .\par
 \par
 \fs24\b {\*\bkmkstart Connections}Connections{\*\bkmkend Connections}\b0\fs20\par
 \par
 \bullet  \b Serial RS-232\b0  \endash  rear DB9 female. 9600 baud, 8 data bits, no parity, 1 stop bit, no flow control. Pin 2 transmit, pin 3 receive, pin 5 ground.\par
-\bullet  \b IR\b0  \endash  IR emitter. The 55 codes are Control4's own CDC-3.4 set.\par
+\bullet  \b IR\b0  \endash  IR emitter, used only when Control Method is IR. The codes are Control4's own CDC-3.4 set.\par
 \bullet  \b Analog Audio Out\b0 , \b Digital Coaxial Out\b0 , \b Digital Optical Out\b0  \endash  the rear audio outputs. Bind the one(s) you cabled.\par
 \bullet  The rear \b REMOTE CONTROL\b0  (Integra RI) jacks are not used by this driver.\par
 \par
-\fs24\b {\*\bkmkstart Serial}About the serial protocol{\*\bkmkend Serial}\b0\fs20\par
+\fs24\b {\*\bkmkstart Method}Serial or IR{\*\bkmkend Method}\b0\fs20\par
 \par
-The CDC-3.4 uses Integra's ISCP format: \b !\b0 , a unit-type character, a three-letter command and a parameter. \b Integra never published the CDC-3.4's unit-type character or command list\b0 , so this driver is built to work them out rather than guess:\par
-\bullet  \b Detect Serial Protocol\b0  asks each unit type for its power state and keeps the one that answers, then checks which status queries the changer supports. A deliberately invalid query is included; if the changer answers that too, the report says the results cannot be trusted.\par
-\bullet  Two command sets are offered (see \b Serial Command Set\b0 ). Neither has been confirmed on a CDC-3.4 yet.\par
-\bullet  With Control Method \b Serial (IR fallback)\b0 , any command the serial set cannot send goes out over IR, so every function works while serial still provides feedback.\par
+\b Serial\b0  has a command for every function, including direct disc and track selection, discrete dimmer levels, and reading back state. The changer announces every change itself, including ones made with its own front panel or remote, so status stays current without fast polling. It also reports CD-Text (title, artist, album) and disc and track names where the disc carries them.\par
+\par
+\b IR\b0  is one-way. Transport, disc and track selection work, but nothing can be read back, so the status properties say so instead of guessing, and Repeat, Random and Memory can only be toggled from the Actions.\par
 \par
 \fs24\b {\*\bkmkstart Properties}Properties{\*\bkmkend Properties}\b0\fs20\par
 \par
 \b Driver Version\b0  \endash  version and build. Confirms which package the controller is running.\par
 \par
 \b Control\b0\par
-\bullet  \b Control Method\b0  \endash  \b Serial (IR fallback)\b0  (default): serial for everything the command set covers, IR for the rest. \b Serial only\b0 : never uses IR; commands serial cannot send are refused with a log message. \b IR only\b0 : one-way, no status.\par
-\bullet  \b ISCP Unit Type\b0  \endash  Auto-detect, or a fixed 1 to 9. Known Integra values: 1 receiver, 2 DVD, 6 tuner, 7 Blu-ray.\par
-\bullet  \b Detected Unit Type\b0  \endash  read-only. The unit type and line ending detection found, or that it was set by hand.\par
-\bullet  \b Serial Command Set\b0  \endash  \b ISCP Player\b0 : the commands Integra's DVD and Blu-ray players use (power, transport, numbers; no disc select, so discs go over IR). \b ISCP CD (CCD)\b0 : Integra's published CD-player command list, which includes disc 1-6, repeat, random and memory.\par
-\bullet  \b Line Ending\b0  \endash  CR, CR+LF or LF after each command. Detection sets it.\par
-\bullet  \b Status Poll Seconds\b0  \endash  how often to ask for status (default 15). 0 turns polling off.\par
+\bullet  \b Control Method\b0  \endash  Serial (default) or IR.\par
+\bullet  \b Line Ending\b0  \endash  CR (default), CR+LF or LF after each command. The changer accepts all three.\par
+\bullet  \b Status Poll Seconds\b0  \endash  how often to check the link is alive (default 30). The changer reports changes by itself, so this is not what keeps status current. 0 turns it off.\par
 \bullet  \b Command Delay Milliseconds\b0  \endash  gap between commands (default 150).\par
 \bullet  \b Power On Delay Seconds\b0  \endash  how long commands wait after a power-on (default 3).\par
 \par
-\b Status\b0  (read-only, filled only from what the changer reports over RS-232; under IR only they say so instead of guessing)\par
+\b Settings\b0  (set them here; they also follow changes made on the changer)\par
+\bullet  \b Repeat\b0 , \b Random\b0 , \b Memory\b0  \endash  Off or On. These are toggles on the changer, so the driver reads the current state first and toggles only if needed. If the changer does not answer, nothing is toggled.\par
+\bullet  \b Display Dimmer\b0  \endash  Bright, Dim, Dark, or Dark with the display lights off.\par
+\par
+\b Status\b0  (read-only, from what the changer reports; under IR they say so instead)\par
 \bullet  \b Serial Link\b0  \endash  OK, NO REPLY, or nothing received yet.\par
-\bullet  \b Power State\b0 , \b Transport State\b0 , \b Current Disc\b0 , \b Current Track\b0 , \b Elapsed Time\b0  \endash  stay "unknown" until the changer reports them.\par
+\bullet  \b Power State\b0 , \b Transport State\b0  \endash  Standby, Playing, Paused or Stopped.\par
+\bullet  \b Current Disc\b0 , \b Disc Type\b0  (Audio CD, MP3 CD, No disc), \b Current Track\b0 .\par
+\bullet  \b Disc Name\b0 , \b Track Name\b0 , \b Title\b0 , \b Artist\b0 , \b Album\b0  \endash  from CD-Text or MP3 tags. "none" when the disc has none.\par
+\bullet  \b Disc Slots\b0  \endash  what is in each of the six positions (CD, MP3, empty).\par
+\bullet  \b Digital Output Rate\b0  \endash  the digital output sample rate.\par
 \par
-\b Bench / protocol discovery\b0\par
-\bullet  \b Log Serial Traffic\b0  \endash  On writes every byte sent and received to the Lua output regardless of Log Mode. With it on, pressing buttons on the changer's front panel shows what status it announces.\par
-\bullet  \b Status Keys Seen\b0  \endash  every status command the changer has sent.\par
+\b Diagnostics\b0\par
+\bullet  \b Log Serial Traffic\b0  \endash  On writes every byte sent and received to the Lua output regardless of Log Mode.\par
 \bullet  \b Last Serial Message\b0  \endash  the most recent message received.\par
-\bullet  \b Raw ISCP Command\b0  \endash  text sent by Send Raw ISCP Command. "PLYUP" goes out as !<unit>PLYUP; text starting with ! is sent exactly as typed.\par
-\par
-\bullet  \b Log Level\b0 , \b Log Mode\b0  \endash  general driver logging. Detection reports and diagnostics always print, whatever these say.\par
+\bullet  \b Raw ISCP Command\b0  \endash  text sent by Send Raw ISCP Command, framed as !4 + text. Text starting with ! is sent as typed.\par
+\bullet  \b Log Level\b0 , \b Log Mode\b0  \endash  general driver logging. Diagnostics you run always print, whatever these say.\par
 \par
 \fs24\b {\*\bkmkstart Actions}Actions{\*\bkmkend Actions}\b0\fs20\par
 \par
-\bullet  \b Detect Serial Protocol\b0  \endash  finds the unit type and line ending (about 22 seconds), then reports which status queries answer.\par
+\bullet  \b Get Device Status\b0  \endash  reads everything from the changer and prints it.\par
 \bullet  \b Send Raw ISCP Command\b0  \endash  sends the Raw ISCP Command property.\par
-\bullet  \b Get Device Status\b0  \endash  queries the changer and prints everything the driver knows.\par
-\bullet  \b Test IR Emitter\b0  \endash  fires DISPLAY over IR and reports what is bound to the IR connection. Separates a dead emitter or port from a wrong code.\par
-\bullet  \b Repeat\b0 , \b Random\b0 , \b Memory\b0 , \b Clear\b0 , \b Display\b0 , \b Dimmer\b0 , \b Disc Skip\b0 , \b Open/Close\b0  \endash  the matching front-panel key. Repeat, Random and Dimmer are toggles on the changer.\par
+\bullet  \b Test IR Emitter\b0  \endash  fires DISPLAY over IR and reports what is bound to the IR connection.\par
+\bullet  \b Repeat Toggle\b0 , \b Random Toggle\b0 , \b Memory Toggle\b0 , \b Next Selection\b0 , \b Clear\b0 , \b Display\b0 , \b Dimmer Step\b0 , \b Next Disc\b0 , \b Previous Disc\b0 , \b Open/Close\b0  \endash  the matching key, over the current Control Method.\par
 \par
 \fs24\b {\*\bkmkstart Events}Events{\*\bkmkend Events}\b0\fs20\par
 \par
 \bullet  \b Disc Changed\b0 , \b Track Changed\b0  \endash  when the changer reports a new disc or track.\par
-\bullet  \b Serial Link Lost\b0  \endash  after three unanswered polls on a link that was working. \b Serial Link Restored\b0  \endash  when it answers again.\par
+\bullet  \b Serial Link Lost\b0  \endash  after three unanswered polls on a link that was working. \b Serial Link Restored\b0  \endash  when it answers again; the driver then re-reads everything.\par
 \par
 \fs24\b {\*\bkmkstart Troubleshooting}Troubleshooting{\*\bkmkend Troubleshooting}\b0\fs20\par
 \par
-\bullet  \b Detection finds nothing\b0  \endash  check the cable is null modem first; that is the usual cause. The changer should answer in standby as long as it has mains power.\par
-\bullet  \b Some buttons do nothing\b0  \endash  that command is in the serial set but the changer ignores it. Switch Serial Command Set, or set Control Method to IR only for those functions and report which.\par
+\bullet  \b Serial Link never goes OK\b0  \endash  check the cable is null modem first; that is the usual cause. Then Log Serial Traffic = On and Get Device Status to see whether anything comes back.\par
+\bullet  \b A setting will not change\b0  \endash  the log says when the changer did not accept it, for example in standby. The property always shows what the changer reports.\par
+\bullet  \b Status stops updating after another controller was used\b0  \endash  the changer's own status reporting can be turned off from outside; the driver turns it back on whenever it connects. Run Get Device Status.\par
 \bullet  \b Nothing over IR\b0  \endash  run Test IR Emitter. No blink means the emitter or controller IR port, not the codes; try another IR port.\par
-\bullet  \b Status stays unknown while control works\b0  \endash  the changer may not announce that item. Turn on Log Serial Traffic and press its front-panel buttons to see what it does send.\par
 }

@@ -6,7 +6,7 @@
   <model>CDC-3.4</model>
   <created>2026-11-30</created>
   <modified>2026-11-30</modified>
-  <version>1</version>
+  <version>2</version>
   <small>devices_sm/cd.gif</small>
   <large>devices_lg/cd.gif</large>
   <control>lua_gen</control>
@@ -238,53 +238,22 @@
       <property>
         <name>Control Method</name>
         <type>LIST</type>
-        <items>
-          <item>Serial (IR fallback)</item>
-          <item>Serial only</item>
-          <item>IR only</item>
-        </items>
-        <default>Serial (IR fallback)</default><readonly>false</readonly>
-        <tooltip>Serial gives two-way feedback. With IR fallback, any command the serial command set does not cover is sent over IR instead, so bind both for full control.</tooltip>
-      </property>
-
-      <!-- SERIAL PROTOCOL. The CDC-3.4 speaks ISCP but Integra never published its unit-type
-           character or its command table, so both are settable and Detect finds the first. -->
-      <property>
-        <name>ISCP Unit Type</name>
-        <type>LIST</type>
-        <items>
-          <item>Auto-detect</item>
-          <item>1</item><item>2</item><item>3</item><item>4</item><item>5</item>
-          <item>6</item><item>7</item><item>8</item><item>9</item>
-        </items>
-        <default>Auto-detect</default><readonly>false</readonly>
-        <tooltip>The character after "!" in every ISCP message (1 = receiver, 2 = DVD, 6 = tuner, 7 = Blu-ray). Auto-detect asks each one for its power state and keeps the one that answers.</tooltip>
-      </property>
-      <property>
-        <name>Detected Unit Type</name>
-        <type>STRING</type><readonly>true</readonly><default>not yet detected</default>
-      </property>
-      <property>
-        <name>Serial Command Set</name>
-        <type>LIST</type>
-        <items>
-          <item>ISCP Player (PWR/PLY/STP)</item>
-          <item>ISCP CD (CCD)</item>
-        </items>
-        <default>ISCP Player (PWR/PLY/STP)</default><readonly>false</readonly>
-        <tooltip>Player = the mnemonics Integra's DVD and Blu-ray players use. CD = Integra's published CD-player vocabulary (CCDPLAY, CCDDISC1...). See documentation.</tooltip>
+        <items><item>Serial</item><item>IR</item></items>
+        <default>Serial</default><readonly>false</readonly>
+        <tooltip>Serial is two-way and has a command for every function. IR is one-way: no status, and repeat/random/dimmer can only be toggled.</tooltip>
       </property>
       <property>
         <name>Line Ending</name>
         <type>LIST</type>
         <items><item>CR</item><item>CR+LF</item><item>LF</item></items>
         <default>CR</default><readonly>false</readonly>
+        <tooltip>The protocol accepts all three. Leave on CR unless a serial adapter needs otherwise.</tooltip>
       </property>
       <property>
         <name>Status Poll Seconds</name>
         <type>RANGED_INTEGER</type><minimum>0</minimum><maximum>300</maximum>
-        <default>15</default><readonly>false</readonly>
-        <tooltip>How often to ask the changer for its state. 0 = never poll; rely on the changer announcing changes.</tooltip>
+        <default>30</default><readonly>false</readonly>
+        <tooltip>The changer announces every change by itself; the poll only checks the link is alive. 0 = never poll.</tooltip>
       </property>
       <property>
         <name>Command Delay Milliseconds</name>
@@ -298,53 +267,58 @@
         <tooltip>Commands queued behind a power-on wait this long so they are not lost while the changer wakes.</tooltip>
       </property>
 
-      <!-- STATUS (read-only). Populated ONLY from what the changer sends on RS-232. -->
+      <!-- SETTINGS: written to the changer, and updated from what the changer reports. -->
       <property>
-        <name>Serial Link</name>
-        <type>STRING</type><readonly>true</readonly><default>nothing received yet</default>
+        <name>Repeat</name>
+        <type>LIST</type><items><item>Off</item><item>On</item></items>
+        <default>Off</default><readonly>false</readonly>
       </property>
       <property>
-        <name>Power State</name>
-        <type>STRING</type><readonly>true</readonly><default>unknown</default>
+        <name>Random</name>
+        <type>LIST</type><items><item>Off</item><item>On</item></items>
+        <default>Off</default><readonly>false</readonly>
       </property>
       <property>
-        <name>Transport State</name>
-        <type>STRING</type><readonly>true</readonly><default>unknown</default>
+        <name>Memory</name>
+        <type>LIST</type><items><item>Off</item><item>On</item></items>
+        <default>Off</default><readonly>false</readonly>
+        <tooltip>Memory (programmed) play.</tooltip>
       </property>
       <property>
-        <name>Current Disc</name>
-        <type>STRING</type><readonly>true</readonly><default>unknown</default>
-      </property>
-      <property>
-        <name>Current Track</name>
-        <type>STRING</type><readonly>true</readonly><default>unknown</default>
-      </property>
-      <property>
-        <name>Elapsed Time</name>
-        <type>STRING</type><readonly>true</readonly><default>unknown</default>
+        <name>Display Dimmer</name>
+        <type>LIST</type>
+        <items><item>Bright</item><item>Dim</item><item>Dark</item><item>Dark, display lights off</item></items>
+        <default>Bright</default><readonly>false</readonly>
       </property>
 
-      <!-- BENCH / PROTOCOL DISCOVERY -->
+      <!-- STATUS (read-only). Filled only from what the changer reports over RS-232. -->
+      <property><name>Serial Link</name><type>STRING</type><readonly>true</readonly><default>nothing received yet</default></property>
+      <property><name>Power State</name><type>STRING</type><readonly>true</readonly><default>unknown</default></property>
+      <property><name>Transport State</name><type>STRING</type><readonly>true</readonly><default>unknown</default></property>
+      <property><name>Current Disc</name><type>STRING</type><readonly>true</readonly><default>unknown</default></property>
+      <property><name>Disc Type</name><type>STRING</type><readonly>true</readonly><default>unknown</default></property>
+      <property><name>Current Track</name><type>STRING</type><readonly>true</readonly><default>unknown</default></property>
+      <property><name>Disc Name</name><type>STRING</type><readonly>true</readonly><default>unknown</default></property>
+      <property><name>Track Name</name><type>STRING</type><readonly>true</readonly><default>unknown</default></property>
+      <property><name>Title</name><type>STRING</type><readonly>true</readonly><default>unknown</default></property>
+      <property><name>Artist</name><type>STRING</type><readonly>true</readonly><default>unknown</default></property>
+      <property><name>Album</name><type>STRING</type><readonly>true</readonly><default>unknown</default></property>
+      <property><name>Disc Slots</name><type>STRING</type><readonly>true</readonly><default>unknown</default></property>
+      <property><name>Digital Output Rate</name><type>STRING</type><readonly>true</readonly><default>unknown</default></property>
+
+      <!-- DIAGNOSTICS -->
       <property>
         <name>Log Serial Traffic</name>
         <type>LIST</type><items><item>Off</item><item>On</item></items>
         <default>Off</default><readonly>false</readonly>
-        <tooltip>Writes every byte sent and received to the Lua output, whatever Log Mode says. Turn on, press buttons on the changer's front panel, and its status vocabulary appears.</tooltip>
+        <tooltip>Writes every byte sent and received to the Lua output, whatever Log Mode says.</tooltip>
       </property>
-      <property>
-        <name>Status Keys Seen</name>
-        <type>STRING</type><readonly>true</readonly><default>none</default>
-      </property>
-      <property>
-        <name>Last Serial Message</name>
-        <type>STRING</type><readonly>true</readonly><default>none</default>
-      </property>
+      <property><name>Last Serial Message</name><type>STRING</type><readonly>true</readonly><default>none</default></property>
       <property>
         <name>Raw ISCP Command</name>
-        <type>STRING</type><default>PWRQSTN</default><readonly>false</readonly>
-        <tooltip>Sent by the Send Raw ISCP Command action. "PWRQSTN" is framed as !&lt;unit&gt;PWRQSTN; a value starting with ! is sent exactly as typed.</tooltip>
+        <type>STRING</type><default>?STST</default><readonly>false</readonly>
+        <tooltip>Sent by the Send Raw ISCP Command action, framed as !4 + this + CR. Text starting with ! is sent as typed.</tooltip>
       </property>
-
       <property>
         <name>Log Level</name>
         <type>LIST</type>
@@ -360,17 +334,18 @@
     </properties>
 
     <actions>
-      <action><name>Detect Serial Protocol</name><command>DetectProtocol</command></action>
-      <action><name>Send Raw ISCP Command</name><command>SendRaw</command></action>
       <action><name>Get Device Status</name><command>GetStatus</command></action>
+      <action><name>Send Raw ISCP Command</name><command>SendRaw</command></action>
       <action><name>Test IR Emitter (fires Display)</name><command>TestIr</command></action>
-      <action><name>Repeat</name><command>KEY_REPEAT</command></action>
-      <action><name>Random</name><command>KEY_RANDOM</command></action>
-      <action><name>Memory</name><command>KEY_MEMORY</command></action>
+      <action><name>Repeat Toggle</name><command>KEY_REPEAT</command></action>
+      <action><name>Random Toggle</name><command>KEY_RANDOM</command></action>
+      <action><name>Memory Toggle</name><command>KEY_MEMORY</command></action>
+      <action><name>Next Selection</name><command>KEY_NEXT_SELECTION</command></action>
       <action><name>Clear</name><command>KEY_CLEAR</command></action>
       <action><name>Display</name><command>KEY_DISPLAY</command></action>
-      <action><name>Dimmer</name><command>KEY_DIMMER</command></action>
-      <action><name>Disc Skip</name><command>KEY_DISC_SKIP</command></action>
+      <action><name>Dimmer Step</name><command>KEY_DIMMER</command></action>
+      <action><name>Next Disc</name><command>KEY_DISC_NEXT</command></action>
+      <action><name>Previous Disc</name><command>KEY_DISC_PREV</command></action>
       <action><name>Open/Close</name><command>KEY_OPEN_CLOSE</command></action>
     </actions>
   </config>
