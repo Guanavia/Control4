@@ -989,12 +989,10 @@ implementation (Snap One's template is licence-incompatible with this public rep
 decisions, test coverage and the bench checklist: `dmx_drivers/CLAUDE.md`. Next: bench session
 when the hardware is on site.
 
-### integra_cdc3.4 — OPEN, v0.1.0 (built 2026-11-30, offline-tested, NOT yet on hardware)
-Integra CDC-3.4 6-disc CD changer: disc changer proxy, RS-232 two-way + IR (Control4's 55 codes),
-analog/coax/optical outputs. **The changer's serial command table is unpublished** (only the wire
-spec exists: 9600 8N1, null modem), so the driver detects the ISCP unit type itself and falls back
-to IR for any command serial does not cover. Findings, decisions and bench checklist:
-`integra_cdc3.4/CLAUDE.md`.
+### integra_cdc3.4 — OPEN, v0.2.0 (2026-11-30, offline-tested, NOT yet on hardware)
+Integra CDC-3.4 6-disc CD changer: disc changer proxy, RS-232 two-way (Onkyo's v1.00 CD protocol,
+unit `!4`, found on Remote Central) or IR (Control4's 55 codes), analog/coax/optical outputs,
+CD-Text and per-slot status. Findings, decisions and bench checklist: `integra_cdc3.4/CLAUDE.md`.
 
 ### sonoff_snzb02p — CLOSED, no custom driver (research-only folder)
 Original goal: get a Sonoff SNZB-02P temperature/humidity/battery sensor into Control4 for
