@@ -1,0 +1,5 @@
+*.c4z
+# Third-party reference files (Control4 / Integra copyright) - kept locally, not redistributed.
+# Sources are listed in CLAUDE.md.
+research/*.c4i
+research/*.doc

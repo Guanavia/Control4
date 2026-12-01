@@ -1,0 +1,381 @@
+<devicedata>
+  <copyright>Copyright 2026 David Woychek / Property Renewal LLC. All rights reserved.</copyright>
+  <creator>David Woychek</creator>
+  <manufacturer>Integra</manufacturer>
+  <name>Integra CDC-3.4 (LensShift)</name>
+  <model>CDC-3.4</model>
+  <created>2026-11-30</created>
+  <modified>2026-11-30</modified>
+  <version>1</version>
+  <small>devices_sm/cd.gif</small>
+  <large>devices_lg/cd.gif</large>
+  <control>lua_gen</control>
+  <controlmethod>serial</controlmethod>
+  <driver>DriverWorks</driver>
+
+  <proxies qty="1">
+    <proxy proxybindingid="5001" name="Integra CDC-3.4">discchanger</proxy>
+  </proxies>
+
+  <!-- Copied from Control4's own Integra CDC-3.4 [IR] driver (c4id 1723), which is the reference
+       the owner asked for. 6-disc carousel, CD only, one audio source. -->
+  <capabilities>
+    <media_count>6</media_count>
+    <has_direct_disk_access>True</has_direct_disk_access>
+    <has_direct_track_access>True</has_direct_track_access>
+    <has_discrete_disc_button>True</has_discrete_disc_button>
+    <can_play_dvd>False</can_play_dvd>
+    <can_play_cd>True</can_play_cd>
+    <media_type>1</media_type>
+    <video_provider_count>0</video_provider_count>
+    <video_consumer_count>0</video_consumer_count>
+    <audio_provider_count>1</audio_provider_count>
+    <audio_consumer_count>0</audio_consumer_count>
+    <has_feedback>True</has_feedback>
+    <serialsettings>9600 8 none 1 none 232</serialsettings>
+  </capabilities>
+
+  <events>
+    <event><id>1</id><name>Disc Changed</name><description>When the NAME reports a different disc</description></event>
+    <event><id>2</id><name>Track Changed</name><description>When the NAME reports a different track</description></event>
+    <event><id>3</id><name>Serial Link Lost</name><description>When the NAME stops answering on RS-232</description></event>
+    <event><id>4</id><name>Serial Link Restored</name><description>When the NAME answers on RS-232 again</description></event>
+  </events>
+
+  <connections>
+    <connection>
+      <id>5001</id><facing>6</facing><connectionname>DISCCHANGER</connectionname>
+      <type>2</type><consumer>False</consumer>
+      <audiosource>False</audiosource><videosource>False</videosource><linelevel>False</linelevel>
+      <classes><class><classname>DISCCHANGER</classname></class></classes>
+    </connection>
+
+    <!-- Rear-panel "RS 232": DB9 female, 9600 8N1, no flow control, pins 2 TX / 3 RX / 5 GND.
+         Integra's own protocol sheet calls for a male-to-male NULL MODEM cable to a controller.
+         id 1 is the serial binding in a lua_gen driver. -->
+    <connection proxybindingid="5001">
+      <id>1</id><facing>6</facing><connectionname>Serial RS-232</connectionname>
+      <type>1</type><consumer>True</consumer>
+      <audiosource>False</audiosource><videosource>False</videosource><linelevel>True</linelevel>
+      <classes><class><classname>RS_232</classname></class></classes>
+    </connection>
+
+    <!-- IR. id MUST be 2 in a lua_gen driver (1 is the serial binding) and the class MUST be
+         IR_OUT. Both were got wrong once on the YAS-209. -->
+    <connection proxybindingid="5001">
+      <id>2</id><facing>6</facing><connectionname>IR</connectionname>
+      <type>1</type><consumer>True</consumer>
+      <audiosource>False</audiosource><videosource>False</videosource><linelevel>True</linelevel>
+      <classes><class><classname>IR_OUT</classname></class></classes>
+    </connection>
+
+    <!-- Rear panel: ANALOG AUDIO OUTPUT (RCA pair) and COAXIAL & OPTICAL DIGITAL AUDIO OUTPUT.
+         Declared as three separate outputs so each physical cable can be bound and drawn. -->
+    <connection proxybindingid="5001">
+      <id>4000</id><facing>6</facing><connectionname>Analog Audio Out</connectionname>
+      <type>6</type><consumer>False</consumer>
+      <audiosource>True</audiosource><videosource>False</videosource><linelevel>True</linelevel>
+      <classes><class><classname>STEREO</classname></class></classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>4001</id><facing>6</facing><connectionname>Digital Coaxial Out</connectionname>
+      <type>6</type><consumer>False</consumer>
+      <audiosource>True</audiosource><videosource>False</videosource><linelevel>True</linelevel>
+      <classes><class><classname>DIGITAL_COAX</classname></class></classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>4002</id><facing>6</facing><connectionname>Digital Optical Out</connectionname>
+      <type>6</type><consumer>False</consumer>
+      <audiosource>True</audiosource><videosource>False</videosource><linelevel>True</linelevel>
+      <classes><class><classname>DIGITAL_OPTICAL</classname></class></classes>
+    </connection>
+
+    <connection proxybindingid="5001">
+      <id>7000</id><facing>6</facing><connectionname>Room Selection - Output</connectionname>
+      <type>7</type><consumer>False</consumer>
+      <audiosource>True</audiosource><videosource>False</videosource><linelevel>True</linelevel>
+      <classes><class><classname>AUDIO_SELECTION</classname></class></classes>
+    </connection>
+  </connections>
+
+  <config>
+    <power_management_method>DiscreteCodes</power_management_method>
+    <power_command_delay>0</power_command_delay>
+    <power_delay>3</power_delay>
+    <power_command_needed>True</power_command_needed>
+    <serialsettings>9600 8 none 1 none 232</serialsettings>
+
+    <!-- IR: all 55 codes carried VERBATIM (ids, names, patterns, repeat counts) from Control4's
+         Integra CDC-3.4 [IR] driver. Every pattern decodes as clean NEC on one device address
+         (D2 2C) with valid inverse bytes, so the set is internally consistent. Codes 17826-17835
+         ("11"-"20") are a sequential direct-track run (NEC 0x50-0x59). driver.lua IR table MUST
+         match these ids; build.sh cross-checks it. -->
+    <irsection>
+      <ircodes>
+        <ircode><id>17836</id><name>10/&gt;10/SEARCH</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17826</id><name>11</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17827</id><name>12</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17828</id><name>13</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17829</id><name>14</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17830</id><name>15</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17831</id><name>16</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17832</id><name>17</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17833</id><name>18</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17834</id><name>19</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17835</id><name>20</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17837</id><name>A-B</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0041 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17838</id><name>CLEAR</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0016 0015 0041 0015 0041 0015 0041 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17839</id><name>DIMMER</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17860</id><name>DISC SKIP -</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17858</id><name>DISC SKIP +(DISC)</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17859</id><name>DISC+</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17840</id><name>DISC1</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17841</id><name>DISC2</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17842</id><name>DISC3</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17843</id><name>DISC4</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0041 0015 0041 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17844</id><name>DISC5</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17845</id><name>DISC6</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17862</id><name>FOLDER+</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17846</id><name>INTRO SCAN</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0041 0015 0016 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17847</id><name>MEMORY</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0041 0015 0041 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17848</id><name>NEXT SELECTION</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0041 0015 0041 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17850</id><name>PEAK SEARCH</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17851</id><name>RANDOM</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0016 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17852</id><name>REPEAT</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0041 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17853</id><name>TIME EDIT</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17854</id><name>TRACK+</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>1</id><name>PLAY</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>2</id><name>STOP</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>3</id><name>PAUSE</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0041 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>4</id><name>SKIP_FWD</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>5</id><name>SKIP_REV</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>6</id><name>FAST_FWD</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0000 0022 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0041 0015 0041 0015 0041 0015 0041 0015 0041 0020 0619</pattern><altpattern /></ircode>
+        <ircode><id>7</id><name>FAST_REV</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0000 0022 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0041 0015 0041 0015 0041 0015 0041 0020 0619</pattern><altpattern /></ircode>
+        <ircode><id>10</id><name>NUMBER_0</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>11</id><name>NUMBER_1</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0041 0015 0016 0015 0041 0015 0041 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>12</id><name>NUMBER_2</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0016 0015 0041 0015 0041 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>13</id><name>NUMBER_3</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0041 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>14</id><name>NUMBER_4</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0041 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>15</id><name>NUMBER_5</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>16</id><name>NUMBER_6</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>17</id><name>NUMBER_7</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>18</id><name>NUMBER_8</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>19</id><name>NUMBER_9</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>20</id><name>NUMBER_10_PLUS</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>101</id><name>POWER_ON</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0016 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>102</id><name>POWER_OFF</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0016 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>103</id><name>POWER_TOGGLE</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0041 0015 0041 0015 0041 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>117</id><name>EJECT_CLOSE</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0041 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+        <ircode><id>125</id><name>DISPLAY</name><transmit>PULSE</transmit><repeatcount>3</repeatcount><delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0156 00ac 0015 0016 0015 0041 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0041 0015 0041 0020 0619 0156 0056 0020 0e54</pattern><altpattern /></ircode>
+      </ircodes>
+    </irsection>
+
+    <documentation file="www/documentation.rtf" />
+    <script file="driver.lua" jit="1" />
+
+    <properties>
+      <property>
+        <name>Driver Version</name>
+        <type>STRING</type><readonly>true</readonly><default>@BUILD@</default>
+      </property>
+
+      <!-- CONTROL -->
+      <property>
+        <name>Control Method</name>
+        <type>LIST</type>
+        <items>
+          <item>Serial (IR fallback)</item>
+          <item>Serial only</item>
+          <item>IR only</item>
+        </items>
+        <default>Serial (IR fallback)</default><readonly>false</readonly>
+        <tooltip>Serial gives two-way feedback. With IR fallback, any command the serial command set does not cover is sent over IR instead, so bind both for full control.</tooltip>
+      </property>
+
+      <!-- SERIAL PROTOCOL. The CDC-3.4 speaks ISCP but Integra never published its unit-type
+           character or its command table, so both are settable and Detect finds the first. -->
+      <property>
+        <name>ISCP Unit Type</name>
+        <type>LIST</type>
+        <items>
+          <item>Auto-detect</item>
+          <item>1</item><item>2</item><item>3</item><item>4</item><item>5</item>
+          <item>6</item><item>7</item><item>8</item><item>9</item>
+        </items>
+        <default>Auto-detect</default><readonly>false</readonly>
+        <tooltip>The character after "!" in every ISCP message (1 = receiver, 2 = DVD, 6 = tuner, 7 = Blu-ray). Auto-detect asks each one for its power state and keeps the one that answers.</tooltip>
+      </property>
+      <property>
+        <name>Detected Unit Type</name>
+        <type>STRING</type><readonly>true</readonly><default>not yet detected</default>
+      </property>
+      <property>
+        <name>Serial Command Set</name>
+        <type>LIST</type>
+        <items>
+          <item>ISCP Player (PWR/PLY/STP)</item>
+          <item>ISCP CD (CCD)</item>
+        </items>
+        <default>ISCP Player (PWR/PLY/STP)</default><readonly>false</readonly>
+        <tooltip>Player = the mnemonics Integra's DVD and Blu-ray players use. CD = Integra's published CD-player vocabulary (CCDPLAY, CCDDISC1...). See documentation.</tooltip>
+      </property>
+      <property>
+        <name>Line Ending</name>
+        <type>LIST</type>
+        <items><item>CR</item><item>CR+LF</item><item>LF</item></items>
+        <default>CR</default><readonly>false</readonly>
+      </property>
+      <property>
+        <name>Status Poll Seconds</name>
+        <type>RANGED_INTEGER</type><minimum>0</minimum><maximum>300</maximum>
+        <default>15</default><readonly>false</readonly>
+        <tooltip>How often to ask the changer for its state. 0 = never poll; rely on the changer announcing changes.</tooltip>
+      </property>
+      <property>
+        <name>Command Delay Milliseconds</name>
+        <type>RANGED_INTEGER</type><minimum>50</minimum><maximum>2000</maximum>
+        <default>150</default><readonly>false</readonly>
+      </property>
+      <property>
+        <name>Power On Delay Seconds</name>
+        <type>RANGED_INTEGER</type><minimum>0</minimum><maximum>15</maximum>
+        <default>3</default><readonly>false</readonly>
+        <tooltip>Commands queued behind a power-on wait this long so they are not lost while the changer wakes.</tooltip>
+      </property>
+
+      <!-- STATUS (read-only). Populated ONLY from what the changer sends on RS-232. -->
+      <property>
+        <name>Serial Link</name>
+        <type>STRING</type><readonly>true</readonly><default>nothing received yet</default>
+      </property>
+      <property>
+        <name>Power State</name>
+        <type>STRING</type><readonly>true</readonly><default>unknown</default>
+      </property>
+      <property>
+        <name>Transport State</name>
+        <type>STRING</type><readonly>true</readonly><default>unknown</default>
+      </property>
+      <property>
+        <name>Current Disc</name>
+        <type>STRING</type><readonly>true</readonly><default>unknown</default>
+      </property>
+      <property>
+        <name>Current Track</name>
+        <type>STRING</type><readonly>true</readonly><default>unknown</default>
+      </property>
+      <property>
+        <name>Elapsed Time</name>
+        <type>STRING</type><readonly>true</readonly><default>unknown</default>
+      </property>
+
+      <!-- BENCH / PROTOCOL DISCOVERY -->
+      <property>
+        <name>Log Serial Traffic</name>
+        <type>LIST</type><items><item>Off</item><item>On</item></items>
+        <default>Off</default><readonly>false</readonly>
+        <tooltip>Writes every byte sent and received to the Lua output, whatever Log Mode says. Turn on, press buttons on the changer's front panel, and its status vocabulary appears.</tooltip>
+      </property>
+      <property>
+        <name>Status Keys Seen</name>
+        <type>STRING</type><readonly>true</readonly><default>none</default>
+      </property>
+      <property>
+        <name>Last Serial Message</name>
+        <type>STRING</type><readonly>true</readonly><default>none</default>
+      </property>
+      <property>
+        <name>Raw ISCP Command</name>
+        <type>STRING</type><default>PWRQSTN</default><readonly>false</readonly>
+        <tooltip>Sent by the Send Raw ISCP Command action. "PWRQSTN" is framed as !&lt;unit&gt;PWRQSTN; a value starting with ! is sent exactly as typed.</tooltip>
+      </property>
+
+      <property>
+        <name>Log Level</name>
+        <type>LIST</type>
+        <items><item>0 - Alert</item><item>1 - Error</item><item>2 - Warning</item><item>3 - Info</item><item>4 - Trace</item><item>5 - Debug</item></items>
+        <default>2 - Warning</default><readonly>false</readonly>
+      </property>
+      <property>
+        <name>Log Mode</name>
+        <type>LIST</type>
+        <items><item>Off</item><item>Print</item><item>Log</item><item>Print and Log</item></items>
+        <default>Off</default><readonly>false</readonly>
+      </property>
+    </properties>
+
+    <actions>
+      <action><name>Detect Serial Protocol</name><command>DetectProtocol</command></action>
+      <action><name>Send Raw ISCP Command</name><command>SendRaw</command></action>
+      <action><name>Get Device Status</name><command>GetStatus</command></action>
+      <action><name>Test IR Emitter (fires Display)</name><command>TestIr</command></action>
+      <action><name>Repeat</name><command>KEY_REPEAT</command></action>
+      <action><name>Random</name><command>KEY_RANDOM</command></action>
+      <action><name>Memory</name><command>KEY_MEMORY</command></action>
+      <action><name>Clear</name><command>KEY_CLEAR</command></action>
+      <action><name>Display</name><command>KEY_DISPLAY</command></action>
+      <action><name>Dimmer</name><command>KEY_DIMMER</command></action>
+      <action><name>Disc Skip</name><command>KEY_DISC_SKIP</command></action>
+      <action><name>Open/Close</name><command>KEY_OPEN_CLOSE</command></action>
+    </actions>
+  </config>
+
+  <composer_categories>
+    <category>Audio/Video</category>
+  </composer_categories>
+</devicedata>
