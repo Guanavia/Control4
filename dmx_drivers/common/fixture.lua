@@ -19,7 +19,7 @@ local Light = require "light"
 -- Declared only by dmx_mover's driver.xml; nil (and defaulted) in dmx_light:
 -- @optional-properties: Reset Value, Reset Hold (ms), Layout
 -- Declared only by dmx_light's driver.xml (pixels); nil in dmx_mover, which never has pixels:
--- @optional-properties: Pixel Count, Channels Per Pixel, Fixture Channels Before Pixels, Layout Summary, Gateway Line
+-- @optional-properties: Pixel Count, Channels Per Pixel, Other Channels Before Pixels, Layout Summary, Gateway Line, Emitter Setup Note
 -- @optional-properties: Tunable White Mode, Color Space, Custom Primaries, Hue Offset (deg), CCT In Color Mode
 -- @optional-properties: Calibration, White Mode, Color Calibration, Red Emitter Reading, Green Emitter Reading, Blue Emitter Reading, White Emitter Reading, Meter Test
 
@@ -106,8 +106,10 @@ local function custom_channels_from_props()
   return channels
 end
 
--- Pixels exist only in dmx_light (the properties are absent in dmx_mover), and only when
--- Pixel Count is 2 or more: one pixel IS a plain fixture.
+-- Pixels exist only in dmx_light (the properties are absent in dmx_mover). In Composer a light
+-- ALWAYS has an emitter group (Dave, 2026-12-11: "1 pixel = 1 set of emitter channels"), so a par
+-- is Pixel Count 1 with its colour channels in the group and only the rest as Other Channels.
+-- Compiled and on the wire, Pixel Count 1 is still the flat map (L.flatten), exactly as before.
 local function has_pixel_props()
   return Properties["Pixel Count"] ~= nil
 end
@@ -119,14 +121,13 @@ end
 local function pixels_from_props(fixture_count)
   if not has_pixel_props() then return nil end
   local count = pixel_count_prop()
-  if count < 2 then return nil end
   local size = U.clamp(tonumber(Properties["Channels Per Pixel"]) or 1, 1, L.MAX_PIXEL_CHANNELS)
   local channels = {}
   for i = 1, size do
     local role = L.role_from_text(Properties["Pixel Channel " .. i .. " Function"] or "") or "unused"
     channels[i] = { role = role, default = tonumber(Properties["Pixel Channel " .. i .. " Default"]) or 0 }
   end
-  local at = U.clamp(tonumber(Properties["Fixture Channels Before Pixels"]) or fixture_count, 0, fixture_count)
+  local at = U.clamp(tonumber(Properties["Other Channels Before Pixels"]) or fixture_count, 0, fixture_count)
   return { count = count, at = at, channels = channels }
 end
 
@@ -147,6 +148,8 @@ local function layout_def_from_props()
     if def and def.type == t.id then return def, t end
   end
   local channels = custom_channels_from_props()
+  local pixels = pixels_from_props(#channels)
+  if pixels and pixels.count < 2 then channels, pixels = L.flatten(channels, pixels), nil end
   for _, ch in ipairs(channels) do
     if ch.role == "reset" then
       ch.reset_value = tonumber(Properties["Reset Value"]) or 255
@@ -154,7 +157,7 @@ local function layout_def_from_props()
     end
   end
   return { id = L.CUSTOM_ID, label = L.CUSTOM_LABEL, type = t.id, channels = channels,
-    pixels = pixels_from_props(#channels) }, t
+    pixels = pixels }, t
 end
 
 function F.layout_items(t)
@@ -216,13 +219,14 @@ function F.refresh_visibility()
   -- Pixel rows only while there ARE pixels; "Before Pixels" only when there is something to
   -- place before them.
   if has_pixel_props() then
-    local on = pixel_count_prop() >= 2
+    -- The emitter rows always show (a plain fixture is one pixel); "Before Pixels" only when
+    -- there are Other Channels to place.
     local size = tonumber(Properties["Channels Per Pixel"]) or 1
-    F.show_prop("Channels Per Pixel", on)
-    F.show_prop("Fixture Channels Before Pixels", on and count > 0)
+    F.show_prop("Channels Per Pixel", true)
+    F.show_prop("Other Channels Before Pixels", count > 0)
     for i = 1, L.MAX_PIXEL_CHANNELS do
-      F.show_prop("Pixel Channel " .. i .. " Function", on and i <= size)
-      F.show_prop("Pixel Channel " .. i .. " Default", on and i <= size)
+      F.show_prop("Pixel Channel " .. i .. " Function", i <= size)
+      F.show_prop("Pixel Channel " .. i .. " Default", i <= size)
     end
   end
   local lay = F.layout
@@ -255,7 +259,14 @@ end
 -- `pixels` (dmx_light only) writes the pixel rows too; nil means "no pixels" (Pixel Count 1).
 -- With no pixels the pixel rows are left as they were: hidden, and ignored.
 function F.write_custom_props(channels, pixels)
-  if pixels and (pixels.count or 1) < 2 then channels, pixels = L.flatten(channels, pixels), nil end
+  if has_pixel_props() and not pixels then
+    -- A flat map (pasted, from an older version, a type's default): its colour run becomes the
+    -- one pixel's emitter group, the rest Other Channels. Same channels, same wire order.
+    channels, pixels = L.split_for_pixels(channels, type_from_props(), true)
+    if pixels then pixels.count = 1 end
+  elseif pixels and (pixels.count or 1) < 2 and not has_pixel_props() then
+    channels, pixels = L.flatten(channels, pixels), nil
+  end
   F.set_prop("Channel Count", U.int(#channels))
   for i = 1, L.MAX_CHANNELS do
     local ch = channels[i]
@@ -266,7 +277,7 @@ function F.write_custom_props(channels, pixels)
     F.set_prop("Pixel Count", U.int(pixels and pixels.count or 1))
     if pixels then
       F.set_prop("Channels Per Pixel", U.int(#pixels.channels))
-      F.set_prop("Fixture Channels Before Pixels", U.int(U.clamp(pixels.at or #channels, 0, #channels)))
+      F.set_prop("Other Channels Before Pixels", U.int(U.clamp(pixels.at or #channels, 0, #channels)))
       for i = 1, L.MAX_PIXEL_CHANNELS do
         local ch = pixels.channels[i]
         F.set_prop("Pixel Channel " .. i .. " Function", ch and L.ROLES[ch.role].label or L.ROLES.unused.label)
@@ -533,6 +544,7 @@ end
 -- White Mode (RGBW) and measured-emitter calibration (RGB/RGBW). Both default to Control4's
 -- own behaviour; the alternatives are opt-in (Dave, 2026-12-11).
 F.WHITE_ALL = "All Emitters (Max Brightness)"
+F.EMITTER_NOTE = "1 Pixel = 1 set of emitter channels. See documentation."
 F.MEASURED = "Measured Emitters"
 F.EMITTERS = { red = "Red", green = "Green", blue = "Blue", white = "White" }
 
@@ -1177,39 +1189,29 @@ function F.on_property(name)
     F.refresh_visibility()
     F.apply_config("channel map edited")
   elseif name == "Pixel Count" then
-    -- Turning pixels on splits the single-cell map into fixture channels + one pixel's group
-    -- (the run of color channels); turning them off puts one copy back in place. The Channel Map
-    -- text still describes the configuration BEFORE this edit, so it says which way we are going.
-    local old_channels, old_pixels = L.parse_map(Properties["Channel Map"] or "")
-    if not old_channels then
-      old_channels = custom_channels_from_props()
-      old_pixels = nil
-    end
-    local count = pixel_count_prop()
-    if count >= 2 and not old_pixels then
-      local fixture, group = L.split_for_pixels(old_channels, type_from_props())
-      group.count = count
-      F.write_custom_props(fixture, group)
-    elseif count >= 2 then
-      old_pixels.count = count
-      F.write_custom_props(old_channels, old_pixels)
-    elseif old_pixels then
-      F.write_custom_props(L.flatten(old_channels, old_pixels), nil)
-    else
-      F.write_custom_props(old_channels, nil)
-    end
+    -- The emitter group is always in the rows (Pixel Count 1 included), so changing the count only
+    -- repeats it more or fewer times; Other Channels stay where they are.
+    local channels = custom_channels_from_props()
+    local pixels = pixels_from_props(#channels)
+    F.write_custom_props(channels, pixels)
     F.refresh_visibility()
     F.apply_config("pixel count changed")
   elseif name == "Channel Count" or name:match(CHANNEL_PROP) or name:match(PIXEL_PROP)
-      or name == "Channels Per Pixel" or name == "Fixture Channels Before Pixels" then
+      or name == "Channels Per Pixel" or name == "Other Channels Before Pixels" then
     if name == "Channel Count" and has_pixel_props() then
       -- "Before Pixels" stays inside the new count, and if every fixture channel came before the
       -- pixels (the usual case: master dimmer and strobe first), new rows join them there.
       local n = U.clamp(tonumber(value) or 0, 0, L.MAX_CHANNELS)
-      local before = tonumber(Properties["Fixture Channels Before Pixels"]) or n
+      local before = tonumber(Properties["Other Channels Before Pixels"]) or n
       local was_channels, was_pixels = L.parse_map(Properties["Channel Map"] or "")
-      if was_channels and was_pixels and was_pixels.at == #was_channels then before = n end
-      F.set_prop("Fixture Channels Before Pixels", U.int(math.min(before, n)))
+      if was_channels then
+        -- Pixel Count 1 maps are flat text: the old Other Channels are the map minus the group.
+        local was_other = was_pixels and #was_channels
+          or (#was_channels - (tonumber(Properties["Channels Per Pixel"]) or 0))
+        local was_at = was_pixels and was_pixels.at or before
+        if was_at >= was_other then before = n end
+      end
+      F.set_prop("Other Channels Before Pixels", U.int(math.min(before, n)))
     end
     F.set_prop("Channel Map", map_from_props())
     F.refresh_visibility()
@@ -1307,6 +1309,7 @@ function F.install(opts)
     -- value, so without this the Driver Version shown stays at the first build forever (bench,
     -- 2026-11-21: read "build 37" while 43 was running).
     C4:UpdateProperty("Driver Version", "@BUILD@")
+    F.set_prop("Emitter Setup Note", F.EMITTER_NOTE)
     F.light = Light.new({
       binding = F.PROXY_BINDING, button_base = F.BUTTON_BASE, full_als = opts.full_als,
       apply = function(state, level_ms, color_ms)

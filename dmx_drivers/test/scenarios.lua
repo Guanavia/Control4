@@ -382,19 +382,27 @@ do
   T.eq(par1.env.Properties["Channel Map"], MAP4, "map reverted after a bad edit")
 
   sim:set_property(par1, "Channel Map", "dimmer,red,green,blue,white")
-  T.eq(par1.env.Properties["Channel Count"], "5", "custom channel count written")
-  T.eq(par1.env.Properties["Channel 5 Function"], "White", "custom channel 5 written")
+  -- A plain fixture is ONE pixel (2026-12-11): the colour run is the emitter set, the dimmer an
+  -- Other Channel before it.
+  T.eq({ par1.env.Properties["Channel Count"], par1.env.Properties["Other Channels Before Pixels"],
+    par1.env.Properties["Pixel Count"], par1.env.Properties["Channels Per Pixel"] }, { "1", "1", "1", "4" },
+    "pasted map: 1 other channel (before) + one pixel of 4 emitters")
+  T.eq({ par1.env.Properties["Channel 1 Function"], par1.env.Properties["Pixel Channel 4 Function"] },
+    { "Dimmer", "White" }, "dimmer in Other Channels, white the 4th emitter")
   T.eq(par1.env.Properties["Footprint"], "DMX 1-5 (5 ch)", "footprint updated")
   T.like(node.env.Properties["Patch"], "DMX 1%-5  Par Left", "node re-registered the new footprint")
   T.like(status(par1), "^OK", "custom layout running")
 
   -- The Channel Map a fixture loaded with fills in the per-channel settings.
-  T.eq(par2.env.Properties["Channel Count"], "8", "channel count from the loaded map")
-  T.eq(par2.env.Properties["Channel 6 Function"], "Strobe/Shutter", "per-channel property seeded")
-  T.ok(not par2.hidden["Channel 8 Function"] and par2.hidden["Channel 9 Function"], "only the used channel properties are shown")
+  -- An 8ch par loaded from an older version: emitters split out, the rest Other Channels.
+  T.eq(par2.env.Properties["Channel Count"], "4", "other channels from the loaded map (dimmer, strobe, program, speed)")
+  T.eq(par2.env.Properties["Channel 2 Function"], "Strobe/Shutter", "per-channel property seeded")
+  T.eq(par2.env.Properties["Other Channels Before Pixels"], "1", "dimmer before the emitters, the rest after")
+  T.ok(not par2.hidden["Channel 4 Function"] and par2.hidden["Channel 5 Function"], "only the used channel properties are shown")
+  T.eq(par2.env.Properties["Channel Map"], "dimmer,red,green,blue,white,strobe,program,macro_speed", "map text unchanged by the split")
 
   -- Editing one channel updates the map mirror.
-  sim:set_property(par2, "Channel 8 Function", "Unused")
+  sim:set_property(par2, "Channel 4 Function", "Unused")
   T.eq(par2.env.Properties["Channel Map"], "dimmer,red,green,blue,white,strobe,program,unused", "map mirrors a channel edit")
 
   -- A pan channel is not available on a par; the running layout stays.
@@ -877,7 +885,7 @@ do
   T.eq(bar.hidden["Channel 1 Function"], true, "no fixture-channel rows shown (Channel Count 0)")
   T.eq(bar.hidden["Pixel Channel 4 Function"], false, "4 pixel rows shown")
   T.eq(bar.hidden["Pixel Channel 5 Function"], true, "pixel row 5 hidden")
-  T.eq(bar.hidden["Fixture Channels Before Pixels"], true, "'Before Pixels' hidden with no fixture channels")
+  T.eq(bar.hidden["Other Channels Before Pixels"], true, "'Before Pixels' hidden with no fixture channels")
   local devs = { ref, bar }
   both(sim, devs, "SET_BRIGHTNESS_TARGET", { LIGHT_BRIGHTNESS_TARGET = 100, RATE = 0 })
   local s = pixels_match(sim, 101, 18, "full: every pixel matches the par")
@@ -913,7 +921,9 @@ do
   local sim, node, ref, bar = pixel_rig({ ["Fixture Type"] = "RGBW", ["Channel Map"] = "red,green,blue,white", ["Start Address"] = "101" })
   local P = bar.env.Properties
   T.eq(P["Pixel Count"], "1", "a new light starts as one cell")
-  T.eq(bar.hidden["Channels Per Pixel"], true, "pixel rows hidden at Pixel Count 1")
+  T.eq(bar.hidden["Channels Per Pixel"], false, "emitter rows shown at Pixel Count 1 (one pixel)")
+  T.eq({ P["Channel Count"], P["Channels Per Pixel"] }, { "0", "4" }, "a plain RGBW par: 4 emitters, no other channels")
+  T.eq(P["Emitter Setup Note"], "1 Pixel = 1 set of emitter channels. See documentation.", "note written on load")
   T.eq(P["Layout Summary"], "Ch 1 Red | Ch 2 Green | Ch 3 Blue | Ch 4 White", "summary of a plain par")
   -- The Alcon setup is TWO edits: type RGBW (the default) and Pixel Count 18.
   sim:set_property(bar, "Pixel Count", "18")
@@ -927,17 +937,18 @@ do
   sim:set_property(bar, "Pixel Count", "1")
   T.eq(P["Channel Map"], "red,green,blue,white", "Pixel Count 1 puts one copy back")
   T.like(status(bar), "^OK: DMX 101%-104 %(4 ch%)", "and re-registers at 4 channels")
-  T.eq(bar.hidden["Pixel Channel 1 Function"], true, "pixel rows hidden again")
+  T.eq(bar.hidden["Pixel Channel 1 Function"], false, "emitter rows stay at Pixel Count 1")
+  T.eq({ P["Channel Count"], P["Channels Per Pixel"] }, { "0", "4" }, "still one pixel of 4 emitters")
 
   -- A bar with master channels: the masters stay fixture channels around the color run.
   sim:set_property(bar, "Channel Map", "dimmer,red,green,blue,white,strobe")
   sim:set_property(bar, "Pixel Count", "4")
   T.eq(P["Channel Map"], "dimmer,4x(red,green,blue,white),strobe", "masters kept around the pixels")
-  T.eq(P["Fixture Channels Before Pixels"], "1", "one fixture channel before the pixels")
-  T.eq(bar.hidden["Fixture Channels Before Pixels"], false, "'Before Pixels' shown")
+  T.eq(P["Other Channels Before Pixels"], "1", "one fixture channel before the pixels")
+  T.eq(bar.hidden["Other Channels Before Pixels"], false, "'Before Pixels' shown")
   T.eq(P["Layout Summary"], "Ch 1 Dimmer | Ch 2-17 4 pixels x 4 ch: Red, Green, Blue, White | Ch 18 Strobe/Shutter", "summary reads like the manual")
   -- The manual actually puts strobe first too: move it before the pixels.
-  sim:set_property(bar, "Fixture Channels Before Pixels", "2")
+  sim:set_property(bar, "Other Channels Before Pixels", "2")
   T.eq(P["Channel Map"], "dimmer,strobe,4x(red,green,blue,white)", "Before Pixels 2 moves strobe ahead of the pixels")
   sim:command(bar, "Set Control", { Control = "Strobe/Shutter", Value = "77" })
   sim:advance(50)
@@ -1387,6 +1398,24 @@ end
 
 ---------------------------------------------------------------------------------------------
 ---------------------------------------------------------------------------------------------
+---------------------------------------------------------------------------------------------
+T.section("light: a plain fixture is one pixel (emitters + Other Channels)")
+do
+  local sim, node, par1, par2 = rig()
+  local P = par1.env.Properties
+  T.eq({ P["Pixel Count"], P["Channels Per Pixel"], P["Channel Count"] }, { "1", "4", "0" }, "4ch par: one pixel of 4, no others")
+  -- Adding a master dimmer: it goes BEFORE the emitters (where masters usually are).
+  sim:set_property(par1, "Channel Count", "1")
+  sim:set_property(par1, "Channel 1 Function", "Dimmer")
+  T.eq(P["Channel Map"], "dimmer,red,green,blue,white", "a new Other Channel joins before the pixel")
+  T.eq(P["Layout Summary"], "Ch 1 Dimmer | Ch 2 Red | Ch 3 Green | Ch 4 Blue | Ch 5 White", "summary of the plain fixture")
+  -- Type change on the 8ch par keeps the Other Channels the new type allows.
+  sim:set_property(par2, "Fixture Type", "RGB")
+  T.eq(par2.env.Properties["Channel Map"], "dimmer,red,green,blue,strobe,program,macro_speed", "RGBW -> RGB: emitters reset, others kept")
+  T.like(status(par2), "^OK", "and it runs")
+  no_failures()
+end
+
 T.section("light: White Mode, measured calibration, Meter Test, Show Output")
 do
   local sim, node, par1, par2 = rig()

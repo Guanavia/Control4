@@ -33,22 +33,28 @@ th { background: #f2f2f2; } code { background: #f4f4f4; padding: 0 3px; } .warn 
 </table>
 
 <h2 id="describe">Describing a fixture</h2>
-<p>Work from the DMX channel table in the fixture's manual, for the DMX mode the fixture is set to. Fixtures come in two shapes.</p>
+<p>Work from the DMX channel table in the fixture's manual, for the DMX mode the fixture is set to. Every fixture is described the same way: a set of <b>emitter channels</b> that makes one <b>pixel</b>, repeated <b>Pixel Count</b> times, plus any <b>Other Channels</b>.</p>
 
-<h3>1. One color for the whole fixture (most fixtures)</h3>
-<p>Pars, washes, single-color tape and most bars: the manual lists each channel once, e.g. <i>1 Dimmer, 2 Red, 3 Green, 4 Blue, 5 White, 6 Strobe</i>. Leave <b>Pixel Count</b> at <b>1</b>, set <b>Channel Count</b> to the number of channels, and set each <b>Channel N Function</b> in order. Channel N is the manual's channel N.</p>
-
-<h3>2. Pixel fixtures: the same group of channels, repeated</h3>
-<p>Pixel bars, segmented fixtures and pixel tape give every pixel (or segment) its own channels, and the manual lists one group and repeats it: <i>1 Red 1, 2 Green 1, 3 Blue 1, 4 White 1, 5 Red 2, 6 Green 2 ...</i>. Some also have a few master channels that act on the whole fixture (a master dimmer, a strobe, a program channel), usually before the first pixel.</p>
-<ol>
-<li>Choose the <b>Fixture Type</b> by what ONE pixel has (RGB, RGBW, RGBWW, Single Color...).</li>
-<li>Set <b>Pixel Count</b> to the number of pixels or segments. The driver splits the current channels for you: the color channels become one pixel's group, anything else (master dimmer, strobe...) stays a fixture channel.</li>
-<li>Check <b>Channels Per Pixel</b> and each <b>Pixel Channel N Function</b>, in the manual's order for one pixel.</li>
-<li>Under <b>Fixture Channels</b>, list the master channels (<b>Channel Count</b> is 0 if there are none), and set <b>Fixture Channels Before Pixels</b> to how many of them come before the first pixel. The rest come after the last pixel.</li>
-<li>Read <b>Layout Summary</b>: it numbers every channel the way the manual does.</li>
-</ol>
+<h3 id="emitters">Emitters and pixels: 1 Pixel = 1 set of emitter channels</h3>
+<p>An <b>emitter</b> is one color of LED in the fixture: red, green, blue, white, warm white, cool white, amber, lime... Each emitter the fixture lets you control has its own DMX channel. The fixture's emitter channels, listed in the manual's order, make <b>one pixel</b>: one point of color.</p>
+<ul>
+<li><b>An ordinary fixture is ONE pixel.</b> A 4-channel RGBW par has four emitter channels, R, G, B, W: Pixel Count 1, Channels Per Pixel 4. However many LEDs the par physically has, they all follow those four channels, so they are one pixel. Most DMX fixtures are this shape.</li>
+<li><b>A pixel fixture repeats the same set.</b> A pixel bar or pixel tape gives each section its own copy of the emitter channels: R1, G1, B1, W1, R2, G2, B2, W2... Describe ONE set under <b>Emitter / LED Channel Setup</b> and set <b>Pixel Count</b> to how many times it repeats (18 for an 18-pixel RGBW bar: 18 x 4 = 72 channels).</li>
+<li><b>Other Channels</b> are everything that is not an emitter: a master dimmer, strobe, program, speed. They act on the whole fixture and are not repeated. Most fixtures have none (Channel Count 0). <b>Other Channels Before Pixels</b> says how many of them come before the first pixel on the wire; the rest come after the last pixel.</li>
+<li>A <b>single-color dimmable</b> fixture's one emitter channel is its dimmer: one pixel of one channel (two with a 16-bit fine channel).</li>
+</ul>
+<p>So a complete fixture, in wire order, is: <i>Other Channels before the pixels</i>, then <i>pixel 1's emitter channels, pixel 2's, ... up to Pixel Count</i>, then <i>the remaining Other Channels</i>. <b>Layout Summary</b> numbers the result the way the manual does, so read it against the manual's channel table.</p>
 <p><b>Every pixel shows the same color and brightness.</b> The fixture is one Control4 light: one brightness slider, one color, one scene member. Chases, gradients and other per-pixel effects are outside what this driver does.</p>
-<p><b>Zones:</b> to control parts of one pixel fixture separately, add one DMX Light per part. Give each its own <b>Start Address</b> (where that part's first pixel starts) and <b>Pixel Count</b>. Example: an 18-pixel RGBW bar at address 1 as two halves, one driver at address 1 with 9 pixels and one at address 37 with 9 pixels. If the fixture has master channels, give them to one of the zones only.</p>
+
+<h3>Setting up a fixture</h3>
+<ol>
+<li>Choose the <b>Fixture Type</b> by what ONE pixel has (RGB, RGBW, RGBWW, Single Color...). The emitter rows fill in with that type's usual set.</li>
+<li>Under <b>Emitter / LED Channel Setup</b>, check <b>Channels Per Pixel</b> and each <b>Pixel Channel N Function</b> against the manual's order for one pixel, and set <b>Pixel Count</b> (1 unless it is a pixel fixture).</li>
+<li>Under <b>Other Channels</b>, set <b>Channel Count</b> (0 if there are none), each <b>Channel N Function</b>, and <b>Other Channels Before Pixels</b>.</li>
+<li>Read <b>Layout Summary</b>, then set the <b>Start Address</b>.</li>
+</ol>
+<p>Or paste a <b>Channel Map</b> (below): the driver splits it into emitters and Other Channels for you.</p>
+<p><b>Zones:</b> to control parts of one pixel fixture separately, add one DMX Light per part. Give each its own <b>Start Address</b> (where that part's first pixel starts) and <b>Pixel Count</b>. Example: an 18-pixel RGBW bar at address 1 as two halves, one driver at address 1 with 9 pixels and one at address 37 with 9 pixels. If the fixture has Other Channels, give them to one of the zones only.</p>
 
 <h3>Examples</h3>
 <table>
@@ -98,7 +104,7 @@ th { background: #f2f2f2; } code { background: #f4f4f4; padding: 0 3px; } .warn 
 <tr><td>Extended Range / High Color Gamut</td><td>Brightness, color picker, color temperature (when there is a CCT channel). <b>The fixture does the mixing</b> from its own hue/saturation/intensity/temperature (HSIC) channels. See Extended Range fixtures.</td><td>Dimmer (intensity), Dimmer Fine, Hue, Hue Fine, Saturation, CCT, and the extended functions</td></tr>
 <tr><td>Manual Color</td><td>Brightness drives the <b>Dimmer channel only</b>. No color picker: every color channel is set with Set Control. For fixtures whose color space does not fit Control4's model (e.g. high-end multi-emitter fixtures). Needs a Dimmer channel.</td><td>Dimmer, Dimmer Fine, Red, Green, Blue, White, Warm White, Cool White, CCT, Amber, UV, Lime, Cyan</td></tr>
 </table>
-<p>On a pixel fixture the type describes one pixel, and the channels it needs (for RGBW: red, green, blue and white) may be pixel channels, fixture channels, or both.</p>
+<p>On a pixel fixture the type describes one pixel, and the channels it needs (for RGBW: red, green, blue and white) may be emitter channels, Other Channels, or both.</p>
 <p>Every type can also use the extended functions, driven by <b>Set Control</b>: Strobe/Shutter, Strobe Duration, Zoom, Focus, Iris, Frost, Color Macro, Macro Speed, Program/Auto, Sound Sensitivity. Amber, UV, Lime and Cyan are Set Control channels on the RGB types too. Every type can use <b>Fixed Value</b> (always outputs its Default) and <b>Unused</b>.</p>
 <p>Changing Fixture Type keeps the channels if they still suit the new type, otherwise it starts from the new type's usual channels. On a pixel fixture the pixel count is kept, the pixel group becomes the new type's usual channels, and the master channels the new type still allows are kept.</p>
 
@@ -170,14 +176,15 @@ th { background: #f2f2f2; } code { background: #f4f4f4; padding: 0 3px; } .warn 
 <tr><td>Footprint</td><td>The channels the fixture occupies, e.g. <code>DMX 17-24 (8 ch)</code> or <code>DMX 1-72 (72 ch, 18 pixels)</code>.</td></tr>
 <tr><td>Layout Summary</td><td>Read-only. What is on each channel, numbered like the manual (Ch 1 = Start Address), e.g. <code>Ch 1 Dimmer | Ch 2-13 4 pixels x 3 ch: Red, Green, Blue | Ch 14 Strobe/Shutter</code>.</td></tr>
 <tr><td>Channel Map</td><td>The whole layout as text (see Channel Map text).</td></tr>
-<tr><th colspan="2">Pixels (Composer section)</th></tr>
-<tr><td>Pixel Count</td><td>1 (default) for a fixture that is one color throughout. More than 1 for a fixture that repeats a channel group per pixel or segment. Changing it from 1 splits the current channels into fixture channels and one pixel's group; changing it back to 1 puts one copy back in place. Up to 512 (the universe is the real limit).</td></tr>
-<tr><td>Channels Per Pixel</td><td>Channels in one pixel's group, 1-12. Shown when Pixel Count is above 1.</td></tr>
-<tr><td>Pixel Channel N Function / Pixel Channel N Default</td><td>Each channel of one pixel, in the manual's order; every pixel repeats them. Only the rows in use are shown.</td></tr>
-<tr><th colspan="2">Fixture Channels (Composer section)</th></tr>
-<tr><td>Channel Count</td><td>Channels that act on the whole fixture, 0-32. With Pixel Count 1 that is every channel the fixture uses in its current DMX mode. With pixels, only the master channels outside the pixel groups (often 0).</td></tr>
-<tr><td>Fixture Channels Before Pixels</td><td>How many of the fixture channels come before the first pixel; the rest follow the last pixel. Shown when there are pixels and fixture channels. When every fixture channel is before the pixels, a channel added later joins them.</td></tr>
-<tr><td>Channel N Function / Channel N Default</td><td>Each fixture channel's function and resting value, in wire order (those before the pixels first). Only the channels in use are shown.</td></tr>
+<tr><th colspan="2">Emitter / LED Channel Setup (Composer section)</th></tr>
+<tr><td>Emitter Setup Note</td><td>Read-only reminder: 1 Pixel = 1 set of emitter channels (see Emitters and pixels).</td></tr>
+<tr><td>Pixel Count</td><td>How many times the set of emitter channels repeats. 1 (default) for an ordinary fixture: the whole fixture is one pixel. More than 1 for pixel bars, segmented fixtures and pixel tape. Up to 512 (the universe is the real limit).</td></tr>
+<tr><td>Channels Per Pixel</td><td>Emitter channels in one pixel, 1-12 (e.g. 4 for RGBW).</td></tr>
+<tr><td>Pixel Channel N Function / Pixel Channel N Default</td><td>Each emitter channel of one pixel, in the manual's order; every pixel repeats them. Only the rows in use are shown.</td></tr>
+<tr><th colspan="2">Other Channels (Composer section)</th></tr>
+<tr><td>Channel Count</td><td>Channels outside the emitter set, 0-32: master dimmer, strobe, program, speed. 0 for most fixtures.</td></tr>
+<tr><td>Other Channels Before Pixels</td><td>How many of the Other Channels come before the first pixel; the rest follow the last pixel. Shown when there are Other Channels. When every Other Channel is before the pixels, a channel added later joins them.</td></tr>
+<tr><td>Channel N Function / Channel N Default</td><td>Each Other Channel's function and resting value, in wire order (those before the pixels first). Only the channels in use are shown.</td></tr>
 <tr><th colspan="2">Output (Composer section)</th></tr>
 <tr><td>Default Fade (ms)</td><td>Fade used by the Set Control programming command.</td></tr>
 <tr><td>Dimming Curve</td><td>Auto (default) is linear, exactly as Control4's own DMX Light: 50% brightness is half output. 1.8, 2.2 and 2.6 are optional curves for finer low-level control, at the cost of output below full.</td></tr>
@@ -235,7 +242,7 @@ th { background: #f2f2f2; } code { background: #f4f4f4; padding: 0 3px; } .warn 
 <tr><td>Color changes but brightness does nothing</td><td>The fixture has a Dimmer channel the channel map does not have (it sits at 0).</td></tr>
 <tr><td>Colors shift along a pixel fixture</td><td>Channels Per Pixel or the pixel channel order is wrong. See Checking a fixture against the manual.</td></tr>
 <tr><td>Only part of a pixel fixture lights</td><td>Pixel Count is too low, or the fixture is in a different DMX mode (or pixel-control setting) from the one described.</td></tr>
-<tr><td>Status: more than a DMX universe holds</td><td>Pixel Count x Channels Per Pixel plus the fixture channels exceeds 512. Use a lower-resolution DMX mode on the fixture, or a second universe (a second Art-Net Node driver).</td></tr>
+<tr><td>Status: more than a DMX universe holds</td><td>Pixel Count x Channels Per Pixel plus the Other Channels exceeds 512. Use a lower-resolution DMX mode on the fixture, or a second universe (a second Art-Net Node driver).</td></tr>
 <tr><td>The light shows offline in Navigator</td><td>It is not bound, not accepted by the node, or has no valid channel map. Status says which.</td></tr>
 </table>
 </body>

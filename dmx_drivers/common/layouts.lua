@@ -439,7 +439,10 @@ end
 -- So "dimmer,red,green,blue,white,strobe" becomes Dimmer + N x RGBW + Strobe, and a 4ch par map
 -- becomes N x RGBW. With no such run the type's starting map becomes the pixel group.
 local PIXEL_GROUPS = { color = true, color_extra = true }
-function L.split_for_pixels(channels, t)
+-- `keep_all` (Pixel Count 1, Dave 2026-12-11: a plain fixture is ONE pixel): never invent
+-- channels; with no colour run the whole map is the one pixel. The group is capped at
+-- MAX_PIXEL_CHANNELS: the rest of a longer run follows it as other channels (same wire order).
+function L.split_for_pixels(channels, t, keep_all)
   local best_first, best_len, first = nil, 0, nil
   for i = 1, #channels + 1 do
     local ch = channels[i]
@@ -458,6 +461,15 @@ function L.split_for_pixels(channels, t)
       end
     end
   end
+  if not best_first and keep_all then
+    if #channels == 0 then return channels, nil end
+    local pix, rest = {}, {}
+    for i, ch in ipairs(channels) do
+      if i <= L.MAX_PIXEL_CHANNELS then pix[#pix + 1] = ch else rest[#rest + 1] = ch end
+    end
+    return rest, { at = 0, channels = pix }
+  end
+  if best_first then best_len = math.min(best_len, L.MAX_PIXEL_CHANNELS) end
   if not best_first then
     local pix = L.default_channels(t)
     local taken, fixture = {}, {}

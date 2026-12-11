@@ -6,7 +6,7 @@
   <model>Adv DMX Light</model>
   <created>2026-09-24</created>
   <modified>2026-09-24</modified>
-  <version>65</version>
+  <version>67</version>
   <small image_source="c4z">www/icons/device_sm.png</small>
   <large image_source="c4z">www/icons/device_lg.png</large>
   <control>lua_gen</control>
@@ -248,9 +248,17 @@
         <tooltip>The whole layout as one line of text: copy it to set up an identical fixture, or paste a layout here. Examples: red,green,blue,white | dimmer,red,green,blue,white,strobe:8 (function:default) | 18x(red,green,blue,white) for 18 RGBW pixels | dimmer,strobe,8x(red,green,blue) for master channels followed by 8 RGB pixels.</tooltip>
       </property>
       <property>
-        <name>Pixels</name>
+        <name>Emitter / LED Channel Setup</name>
         <type>LABEL</type>
-        <default>Pixels</default>
+        <default>Emitter / LED Channel Setup</default>
+        <tooltip>1 Pixel = 1 set of emitter channels. See documentation.</tooltip>
+      </property>
+      <property>
+        <name>Emitter Setup Note</name>
+        <type>STRING</type>
+        <readonly>true</readonly>
+        <default>1 Pixel = 1 set of emitter channels. See documentation.</default>
+        <tooltip>The fixture's color LEDs (emitters) as they appear on its DMX channels, in the manual's order, make one pixel. An ordinary fixture is ONE pixel. A pixel bar or tape repeats the same set of emitter channels for each pixel: set Pixel Count to how many. See "Emitters and pixels" in the documentation.</tooltip>
       </property>
       <property>
         <name>Pixel Count</name>
@@ -258,7 +266,7 @@
         <minimum>1</minimum>
         <maximum>512</maximum>
         <default>1</default>
-        <tooltip>1 for most fixtures (pars, washes, single-color tape): the whole fixture is one color. More than 1 for pixel bars, segmented fixtures and pixel tape, where the manual repeats the same group of channels for each pixel or segment. Every pixel shows the same color: the fixture is still ONE Control4 light.</tooltip>
+        <tooltip>How many times the set of emitter channels below repeats. 1 for ordinary fixtures (a par, a wash, single-color tape): the whole fixture is one pixel. More than 1 for pixel bars, segmented fixtures and pixel tape. Every pixel shows the same color: the fixture is still ONE Control4 light.</tooltip>
       </property>
       <property>
         <name>Channels Per Pixel</name>
@@ -266,29 +274,30 @@
         <minimum>1</minimum>
         <maximum>12</maximum>
         <default>4</default>
-        <tooltip>How many channels one pixel uses, e.g. 3 for RGB, 4 for RGBW, 5 for RGB + warm and cool white. Set what each one does below, in the manual's order.</tooltip>
+        <tooltip>How many emitter channels make one pixel, e.g. 1 for single-color, 3 for RGB, 4 for RGBW, 5 for RGBWW. Set what each one is below, in the manual's order.</tooltip>
       </property>
       <!-- @PIXEL_CHANNELS@ -->
       <property>
-        <name>Fixture Channels</name>
+        <name>Other Channels</name>
         <type>LABEL</type>
-        <default>Fixture Channels</default>
+        <default>Other Channels</default>
+        <tooltip>Channels that are not part of a pixel's emitters: a master dimmer, strobe, program, speed. Most fixtures have none.</tooltip>
       </property>
       <property>
         <name>Channel Count</name>
         <type>RANGED_INTEGER</type>
         <minimum>0</minimum>
         <maximum>32</maximum>
-        <default>4</default>
-        <tooltip>Channels that act on the whole fixture. With Pixel Count 1 that is every channel the fixture uses (a par: dimmer, red, green, blue...). With pixels, only the channels outside the repeating pixel groups, such as a master dimmer, strobe or program channel; often 0.</tooltip>
+        <default>0</default>
+        <tooltip>How many Other Channels the fixture has: channels outside the emitter set, such as a master dimmer, strobe, program or speed channel. 0 for most fixtures (a plain RGBW par, LED tape, most pixel bars).</tooltip>
       </property>
       <property>
-        <name>Fixture Channels Before Pixels</name>
+        <name>Other Channels Before Pixels</name>
         <type>RANGED_INTEGER</type>
         <minimum>0</minimum>
         <maximum>32</maximum>
         <default>0</default>
-        <tooltip>How many of the fixture channels come BEFORE the first pixel on the wire; the rest come after the last pixel. Most fixtures put them all first (set this to the Channel Count). 0 = the pixels start on Ch 1. Check the result in Layout Summary.</tooltip>
+        <tooltip>How many of the Other Channels come BEFORE the first pixel on the wire; the rest come after the last pixel. Most fixtures put them all first (set this to the Channel Count). 0 = the emitters start on Ch 1. Check the result in Layout Summary.</tooltip>
       </property>
       <!-- @CUSTOM_CHANNELS@ -->
       <property>
