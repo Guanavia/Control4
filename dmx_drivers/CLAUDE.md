@@ -797,3 +797,22 @@ fixture shows it); reporting the clipped colour back to the proxy (see build 65 
 this is on hardware yet. Property-only update (Fixture Type item added, new properties, Meter Test
 now DYNAMIC_LIST): no Director restart expected.
 
+## Bench checklist: light build 72 (Dave, evening 2026-12-11, Composer on another machine)
+
+Back up the project first. Property-only update (no restart expected); confirm with the "loaded
+v0.1.0 (build 72, ...)" line in the Lua output, not the Driver Version property.
+1. **Channel layout migrated:** the Alcon still shows Pixel Count 18, 4 emitters, Other Channels 0;
+   the Channel Map text and the output are unchanged; the section headers read "Emitter / LED
+   Channel Setup" and "Other Channels", and the Emitter Setup Note row shows. UNVERIFIED: that a
+   LABEL property's `<tooltip>` shows on hover.
+2. **Max brightness for Alcon:** White Mode = All Emitters, Color Calibration Off, full white ->
+   Show Output lists 255 on all four channels per pixel; meter it against Alcon's "total RGB+W" figure.
+3. **Calibration:** Color Calibration = Measured Emitters; Meter Test each of Red/Green/Blue/White
+   Only, enter `x, y, lux` from one fixed position (>= 5x the bar length away, or off a diffuse
+   surface), Meter Test Off. Status's CALIBRATION line must clear.
+4. **Check:** Color agent presets (a Kelvin white, D65, a saturated colour) -> Show Output's
+   "Expected at the meter" vs the Litt Duo. Try both White Modes. "Get current light color" into a
+   preset and re-fire it.
+5. Watch: Meter Test is now a DYNAMIC_LIST (should list only Red/Green/Blue/White Only + All
+   Emitters Full on the Alcon); low-level mismatch with full-level match = the fixture's own curve.
+
