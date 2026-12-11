@@ -4,7 +4,9 @@
     PROTOCOL SOURCE: Onkyo's "Integra Serial Communication Protocol for CD Player/CD Changer",
     Version 1.00, 19 Sept 2003 (RS-232_CD.xls, research/rc_protocol/). Written for the CDC-3.4.
     Everything on the serial side below comes from that sheet:
-      * RS-232: 9600 8N1, no flow control, DB9 female (2 TX, 3 RX, 5 GND), null modem.
+      * RS-232: 9600 8N1, no flow control, DB9 female (2 TX, 3 RX, 5 GND).
+        STRAIGHT-THROUGH cable to a Control4 controller (hardware-confirmed 2026-12). Integra's
+        sheet says null modem only for a Xantech MRC-88; do not generalise it.
       * Controller -> changer: "!4" + 3-char command + parameter + CR (or LF, or CR LF).
       * Changer -> controller: "!4" + 3-char notice + parameter + EOF (0x1A).
       * Questions are "!4?STxx" (NOT the receiver-style "QSTN"); the reply is the notice.
@@ -277,7 +279,7 @@ local function SetLink(ok)
       for _, q in ipairs(FULL_REFRESH) do Query(q) end
     end
   else
-    UpdateProp("Serial Link", "NO REPLY - check the null-modem cable and that the changer has power")
+    UpdateProp("Serial Link", "NO REPLY - check the cable is straight-through (not null modem) and the changer has power")
     if was == true then
       FireEvent("Serial Link Lost")
       LogCritical("serial link LOST: %d polls unanswered", LINK_LOST_AFTER)

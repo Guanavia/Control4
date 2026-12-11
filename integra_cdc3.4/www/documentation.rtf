@@ -17,7 +17,7 @@ DriverWorks driver for the Integra \b CDC-3.4\b0  six-disc CD changer. Presents 
 \par
 \fs24\b {\*\bkmkstart Quickstart}Quick start{\*\bkmkend Quickstart}\b0\fs20\par
 \par
-1. Connect the changer's rear \b RS 232\b0  port to a controller serial port with a \b null-modem\b0  cable (Integra specifies male-to-male null modem). Bind \b Serial RS-232\b0 .\par
+1. Connect the changer's rear \b RS 232\b0  port to a controller serial port with a \b straight-through\b0  serial cable (not null modem; confirmed on a Control4 install). Bind \b Serial RS-232\b0 .\par
 2. Bind the audio output you cabled (Analog, Coaxial or Optical) to the receiver input.\par
 3. Check \b Serial Link\b0  reads OK, or run \b Get Device Status\b0 .\par
 \par
@@ -77,7 +77,7 @@ DriverWorks driver for the Integra \b CDC-3.4\b0  six-disc CD changer. Presents 
 \par
 \fs24\b {\*\bkmkstart Troubleshooting}Troubleshooting{\*\bkmkend Troubleshooting}\b0\fs20\par
 \par
-\bullet  \b Serial Link never goes OK\b0  \endash  check the cable is null modem first; that is the usual cause. Then Log Serial Traffic = On and Get Device Status to see whether anything comes back.\par
+\bullet  \b Serial Link never goes OK\b0  \endash  check the cable is straight-through, not null modem; that is the usual cause. Then Log Serial Traffic = On and Get Device Status to see whether anything comes back.\par
 \bullet  \b A setting will not change\b0  \endash  the log says when the changer did not accept it, for example in standby. The property always shows what the changer reports.\par
 \bullet  \b Status stops updating after another controller was used\b0  \endash  the changer's own status reporting can be turned off from outside; the driver turns it back on whenever it connects. Run Get Device Status.\par
 \bullet  \b Nothing over IR\b0  \endash  run Test IR Emitter. No blink means the emitter or controller IR port, not the codes; try another IR port.\par

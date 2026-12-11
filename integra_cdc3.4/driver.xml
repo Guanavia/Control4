@@ -6,7 +6,7 @@
   <model>CDC-3.4</model>
   <created>2026-11-30</created>
   <modified>2026-11-30</modified>
-  <version>2</version>
+  <version>3</version>
   <small>devices_sm/cd.gif</small>
   <large>devices_lg/cd.gif</large>
   <control>lua_gen</control>
@@ -51,7 +51,8 @@
     </connection>
 
     <!-- Rear-panel "RS 232": DB9 female, 9600 8N1, no flow control, pins 2 TX / 3 RX / 5 GND.
-         Integra's own protocol sheet calls for a male-to-male NULL MODEM cable to a controller.
+         STRAIGHT-THROUGH cable to a Control4 controller (hardware-confirmed). Integra's sheet asks for
+         null modem only for a Xantech MRC-88.
          id 1 is the serial binding in a lua_gen driver. -->
     <connection proxybindingid="5001">
       <id>1</id><facing>6</facing><connectionname>Serial RS-232</connectionname>

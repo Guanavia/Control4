@@ -1,7 +1,8 @@
 # integra_cdc3.4 — Integra CDC-3.4 6-disc CD changer driver
 
-**Status: OPEN, v0.2.0 (2026-11-30). Built to Onkyo's published protocol; offline-tested only,
-nothing has touched the real changer yet.**
+**Status: OPEN, v0.2.1. v0.2.0 INSTALLED AT A CLIENT (2026-12) and working well per Dave.
+Only open item: multi-disc behaviour (GO_TO_DISC across discs, disc-then-track) - the client
+had only one disc available, so it is untested.**
 
 Package: `lensshift_integra_cdc34.c4z`, display name `Integra CDC-3.4 (LensShift)`. Build with
 `./build.sh` (luac, scopecheck, XML checks, IR id cross-check, version auto-bump, @BUILD@ stamp).
@@ -19,7 +20,11 @@ Onkyo, *Integra Serial Communication Protocol for CD Player/CD Changer*, v1.00, 
 written for the CDC-3.4 — `RS-232_CD.xls`, found by Dave on Remote Central (file 7355-19431-1,
 `int-cd-cdc34.zip`, needs a free login). Local copy + text dump in `research/rc_protocol/`
 (gitignored: Onkyo copyright). Key facts:
-- 9600 8N1, no flow control, DB9F pin 2 TX / 3 RX / 5 GND; Integra's wire sheet: null modem.
+- 9600 8N1, no flow control, DB9F pin 2 TX / 3 RX / 5 GND.
+- **CABLE: STRAIGHT-THROUGH to a Control4 controller (hardware-confirmed, 2026-12).** I first wrote
+  "null modem" everywhere, generalising from Integra's wire sheet - but that sheet says null modem
+  only for a Xantech MRC-88 (and straight-through for a SmartPAD). Read per-controller cabling notes
+  as per-controller.
 - **Unit type `4`.** TX `!4<CMD><param>` + CR/LF/CRLF. RX `!4<NOTICE><param>` + EOF (0x1A).
 - **Questions are `!4?STxx`**, not receiver-style `QSTN`; `!4?CH0n` for disc slot n.
 - Unsolicited notices on every change while `PMS01` (default on). Driver sends PMS01 on connect.
@@ -57,12 +62,12 @@ service manual did not.
 - IR: all 55 Control4 codes verbatim (all NEC D2 2C, valid inverse bytes; "11"-"20" direct-track
   run 0x50-0x59). Track entry over IR: 1-10 direct, 11-20 direct, else `>10` + digits.
 
-## Next: bench session (changer + null-modem cable)
-1. Bind serial, load, check Serial Link = OK and Get Device Status output.
-2. Log Serial Traffic = On; confirm notices arrive for front-panel presses.
-3. GO_TO_TRACK 7, 12, 23 from Navigator — confirm NUM+SRCTR lands on the right track.
-4. Confirm GO_TO_DISC / GO_TO_TRACK param names (driver logs them for the first 5 calls).
-5. Check CD-Text fields on a CD-Text disc and an MP3 disc.
+## Next (when the client has several discs loaded)
+1. GO_TO_DISC 1-6 and Next/Previous Disc; Disc Slots and Disc Changed should follow.
+2. GO_TO_DISC_TRACK (e.g. disc 3 track 12) - checks the 3 s carousel wait is long enough.
+3. GO_TO_TRACK 12 and 23 if not already tried - multi-digit NUM + SRCTR entry is still the one
+   protocol point the sheet leaves ambiguous.
+4. Then ship 1.0.0.
 
 ## Reference files (local only, gitignored — Control4 / Onkyo / Integra copyright)
 - `research/rc_protocol/RS-232_CD.xls` (+ `.txt` dump) — Remote Central, see above.
