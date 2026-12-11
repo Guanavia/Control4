@@ -114,9 +114,38 @@ th { background: #f2f2f2; } code { background: #f4f4f4; padding: 0 3px; } .warn 
 <li>Colors from the picker are converted exactly as Control4's own DMX Light converts them (Director's own color functions). On RGBW the white part, by saturation, goes to the <b>White</b> LED (see White Mix).</li>
 <li>Color temperature is offered only where the fixture can make it natively: a CCT channel or warm + cool white LEDs, as in Control4's own DMX Light. A warm/cool pair runs its stronger LED at full.</li>
 <li><b>Tunable White Mode</b> (RGBWW only): <i>Standard Tunable White Fixture</i> (default, as Control4) makes temperature from the white LEDs alone and colours from RGB alone. <i>RGB White Mixing</i> adds R/G/B at the same temperature on top of the whites: brighter, but the white is only as accurate as the RGB mix.</li>
+<li><b>White Mode</b> (RGBW only): <i>White LED Only (as Control4)</i> (default) makes white from the white LED and colors from RGB. <i>All Emitters (Max Brightness)</i> also drives R/G/B for whites and pale colors, so full white is all four channels at 255: the fixture's total RGB+W output. Saturated colors are identical in both modes. Use it for maximum output, or to check a manufacturer's "total RGB+W" brightness figure.</li>
 <li>Amber, UV, Lime and Cyan have no place in the color picker. Drive them with Set Control.</li>
 <li>On a pixel fixture every pixel gets exactly the color and level a single fixture would; a master dimmer, when there is one, carries the brightness.</li>
 <li>All fades run on the Art-Net Node, so scenes across many fixtures, and every pixel of one fixture, stay in step.</li>
+</ul>
+
+<h2 id="calibration">Color calibration (RGB and RGBW)</h2>
+<p>By default colors are converted with Control4's standard maths, which assumes textbook LEDs and a neutral white LED. Real fixtures differ, and RGBW white LEDs come in many temperatures (2700K, 3000K, 4000K...). <b>Color Calibration: Measured Emitters</b> mixes every color from meter readings of THIS fixture's LEDs, so the color a <b>Color agent</b> preset, the color picker or a scene asks for (x,y or Kelvin) is the color the fixture actually produces. Presets defined in the Color agent then mean the same thing on every calibrated fixture, and capturing a light's current color into a preset records a color the fixture really makes.</p>
+<p>You need a meter that reads CIE 1931 <b>x, y</b> and <b>lux</b> (Litt Duo, Sekonic C-800 / C-7000 and similar).</p>
+<h3>Procedure</h3>
+<ol>
+<li>Set <b>Color Calibration</b> to <i>Measured Emitters</i>. The four reading properties appear (three on an RGB fixture).</li>
+<li>Set <b>Meter Test</b> to <i>Red Only</i>: the red LED goes to full and everything else off (a Dimmer channel, if any, goes to full). Meter it and type the reading into <b>Red Emitter Reading</b> as <code>x, y, lux</code>, e.g. <code>0.6950, 0.3040, 210</code>.</li>
+<li>Repeat for <i>Green Only</i>, <i>Blue Only</i> and <i>White Only</i>.</li>
+<li>Set <b>Meter Test</b> back to <i>Off</i>. Status shows a <b>CALIBRATION</b> line until all readings are valid; until then the fixture keeps Control4's standard maths.</li>
+<li>Check it: pick a color or a Color agent preset, run the <b>Show Output</b> action, and compare its "Expected at the meter" line with the meter.</li>
+</ol>
+<h3>Meter position and distance</h3>
+<ul>
+<li><b>Take every reading from the SAME position</b>: same distance, same angle, meter aimed at the same point, no ambient light. The calibration uses the readings only relative to each other, so the distance itself does not change the color result, but moving the meter between readings does.</li>
+<li><b>Far enough for the LEDs to blend.</b> Measure at least 5 times the fixture's largest light-emitting dimension away (a 0.3 m par: 1.5 m or more), or at 1 m from a diffused surface it lights. Too close, and the meter sees one LED chip more than the others and the reading is not the fixture's color.</li>
+<li><b>Lux figures are only valid at that position.</b> Show Output's expected lux, and the "% of all emitters at full" figure, refer to the calibration position. Note the distance with the readings (e.g. in the device's comments) so the check can be repeated later.</li>
+<li>For a pixel bar, meter the middle of the bar from the same distance; every pixel gets the same values.</li>
+<li>Let the fixture warm up for a few minutes first: LED output drops and shifts slightly as it heats.</li>
+</ul>
+<h3>With calibration on</h3>
+<ul>
+<li><b>White Mode</b> still applies: <i>White LED Only</i> uses as much of the white LED as the requested color allows (a white matching the white LED is the white LED alone; other whites add the least R/G/B needed to correct it). <i>All Emitters</i> picks the brightest mix of all four LEDs that still hits the color exactly. Hitting an exact white usually means one LED is held back, so it is not always all four at 255; with calibration Off, All Emitters is.</li>
+<li>Kelvin (temperature) presets are met at their exact color, not limited to CCT Min/Max.</li>
+<li>White Mix is not used: the readings decide how much white goes into each color.</li>
+<li>A color outside what the LEDs can make (for example a very saturated cyan) is clipped to the nearest color they can make. The light still reports the requested color to Control4.</li>
+<li>The calibration assumes the fixture's light output is proportional to its DMX value, as it is on most LED fixtures. If a measured color is off at low levels but right at full, the fixture applies its own dimming curve.</li>
 </ul>
 
 <h2>Extended Range fixtures (wide gamut, 7-8 emitters)</h2>
@@ -156,6 +185,13 @@ th { background: #f2f2f2; } code { background: #f4f4f4; padding: 0 3px; } .warn 
 <tr><td>Color Space / Custom Primaries</td><td>Extended Range only. sRGB (Control4 standard), Rec. 2020 (wide gamut) or Custom with the fixture's primaries as rx,ry,gx,gy,bx,by. A bad Custom entry is explained in Status and sRGB is used until it is fixed.</td></tr>
 <tr><td>Hue Offset (deg)</td><td>Extended Range only. Rotates the hue sent to the fixture, -180 to 180.</td></tr>
 <tr><td>CCT In Color Mode</td><td>Extended Range only, with a CCT channel. CCT channel value while a color is selected (default 255).</td></tr>
+<tr><td>White Mode</td><td>RGBW only. White LED Only (as Control4), the default, or All Emitters (Max Brightness). See Brightness and color.</td></tr>
+<tr><td>Color Calibration</td><td>RGB and RGBW. Off (as Control4) or Measured Emitters. See Color calibration.</td></tr>
+<tr><td>Red Emitter Reading</td><td>Meter reading of the red LED alone at full (Meter Test: Red Only), as <code>x, y, lux</code>. Take all readings from the same position (see Color calibration). Shown when Color Calibration is Measured Emitters.</td></tr>
+<tr><td>Green Emitter Reading</td><td>As Red, for the green LED.</td></tr>
+<tr><td>Blue Emitter Reading</td><td>As Red, for the blue LED.</td></tr>
+<tr><td>White Emitter Reading</td><td>As Red, for the white LED. RGBW only.</td></tr>
+<tr><td>Meter Test</td><td>Off, Red Only, Green Only, Blue Only, White Only or All Emitters Full: drives that LED alone at full (overriding the light) for metering. Holds until Off; always Off after a reload; Status flags it while active.</td></tr>
 <tr><td>White Mix (%)</td><td>How much of the common R/G/B part moves to the White channel. 100 = maximum white use; 0 = never use White for colors. Shown when the fixture has RGB and White.</td></tr>
 <tr><td>CCT Min (K) / CCT Max (K)</td><td>The fixture's color-temperature range, for fixtures with a CCT channel or Warm/Cool White. Also the range offered in Navigator.</td></tr>
 <tr><th colspan="2">Diagnostics (Composer section)</th></tr>
@@ -170,6 +206,7 @@ th { background: #f2f2f2; } code { background: #f4f4f4; padding: 0 3px; } .warn 
 <tr><th>Action</th><th>What it does</th></tr>
 <tr><td>Identify</td><td>Flashes the fixture three times, then restores it.</td></tr>
 <tr><td>Re-register with Node</td><td>Registers again with the bound node and resends every channel.</td></tr>
+<tr><td>Show Output</td><td>Prints to the Lua output the requested color and level, White Mode and calibration state, the value on every channel (first pixel on a pixel fixture), and, when calibrated, the x, y, color temperature and lux the meter should read at the calibration position.</td></tr>
 <tr><td>Show Proxy Capabilities</td><td>Diagnostic. Prints to the Lua output what the Control4 light proxy currently holds for this light (including whether it has Extras) next to what the driver last sent, to tell a driver problem from a proxy one.</td></tr>
 </table>
 

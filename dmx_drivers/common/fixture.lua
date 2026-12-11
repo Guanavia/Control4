@@ -21,6 +21,7 @@ local Light = require "light"
 -- Declared only by dmx_light's driver.xml (pixels); nil in dmx_mover, which never has pixels:
 -- @optional-properties: Pixel Count, Channels Per Pixel, Fixture Channels Before Pixels, Layout Summary, Gateway Line
 -- @optional-properties: Tunable White Mode, Color Space, Custom Primaries, Hue Offset (deg), CCT In Color Mode
+-- @optional-properties: Calibration, White Mode, Color Calibration, Red Emitter Reading, Green Emitter Reading, Blue Emitter Reading, White Emitter Reading, Meter Test
 
 local F = {
   kind = "light",
@@ -230,6 +231,15 @@ function F.refresh_visibility()
   F.show_prop("CCT Max (K)", cct)
   F.show_prop("White Mix (%)", lay and lay.has_white and lay.has_rgb or false)
   F.show_prop("Tunable White Mode", lay and lay.type_id == "rgb_tw" or false)
+  local rgbw = lay and lay.has_rgb and lay.has_white and not lay.has_ww_cw and not lay.extended or false
+  local calibratable = lay and lay.has_rgb and not lay.has_ww_cw and not lay.extended and not lay.manual or false
+  local measured = calibratable and Properties["Color Calibration"] == F.MEASURED
+  F.show_prop("White Mode", rgbw)
+  F.show_prop("Calibration", calibratable)
+  F.show_prop("Color Calibration", calibratable)
+  F.show_prop("Meter Test", calibratable)
+  for _, name in ipairs({ "Red", "Green", "Blue" }) do F.show_prop(name .. " Emitter Reading", measured) end
+  F.show_prop("White Emitter Reading", measured and rgbw)
   local ext = lay and lay.extended or false
   F.show_prop("Color Space", ext)
   F.show_prop("Custom Primaries", ext and Properties["Color Space"] == F.CUSTOM_SPACE)
@@ -348,6 +358,15 @@ function F.update_status()
       F.node_name and ("'" .. F.node_name .. "'") or "the node")
     if F.conflict ~= "" then lines[#lines + 1] = "Note: " .. F.conflict end
     if not F.node_online then lines[#lines + 1] = "Note: the node reports its Art-Net device is not reachable" end
+  end
+  F.calibration()
+  if F.calib_error then
+    lines[#lines + 1] = "CALIBRATION: " .. F.calib_error .. " (using Control4's standard color maths until fixed)"
+    problem = true
+  end
+  local test = F.meter_test_role()
+  if test then
+    lines[#lines + 1] = "METER TEST ACTIVE: " .. Properties["Meter Test"] .. " at full (set Meter Test to Off)"
   end
   if F.layout and not F.layout.verified and F.layout.id ~= L.CUSTOM_ID then
     lines[#lines + 1] = "Layout '" .. F.layout.label .. "' has not been verified against the fixture yet"
@@ -511,6 +530,98 @@ function F.color_space()
   return SPACE_BY_LABEL[label] or C.SPACES.srgb
 end
 
+-- White Mode (RGBW) and measured-emitter calibration (RGB/RGBW). Both default to Control4's
+-- own behaviour; the alternatives are opt-in (Dave, 2026-12-11).
+F.WHITE_ALL = "All Emitters (Max Brightness)"
+F.MEASURED = "Measured Emitters"
+F.EMITTERS = { red = "Red", green = "Green", blue = "Blue", white = "White" }
+
+-- Parsed meter readings when Color Calibration is on and every reading the layout needs is
+-- usable; nil otherwise (F.calib_error says why when it is on but unusable).
+function F.calibration()
+  F.calib_error = nil
+  local lay = F.layout
+  if not lay or Properties["Color Calibration"] ~= F.MEASURED then return nil end
+  if not lay.has_rgb or lay.has_ww_cw or lay.extended or lay.manual then return nil end
+  local cal, bad = {}, {}
+  for _, role in ipairs({ "red", "green", "blue", "white" }) do
+    if role ~= "white" or lay.has_white then
+      local name = F.EMITTERS[role] .. " Emitter Reading"
+      local e, err = C.parse_emitter(Properties[name])
+      if e then cal[role] = e else bad[#bad + 1] = name .. " " .. err end
+    end
+  end
+  if #bad > 0 then
+    F.calib_error = table.concat(bad, "; ")
+    return nil
+  end
+  return cal
+end
+
+-- Meter Test: one emitter (or all) at full, everything else off, overriding the light.
+local METER_TEST = { ["Red Only"] = "red", ["Green Only"] = "green", ["Blue Only"] = "blue",
+  ["White Only"] = "white", ["All Emitters Full"] = "all" }
+function F.meter_test_role()
+  return METER_TEST[Properties["Meter Test"] or "Off"]
+end
+
+function F.apply_meter_test()
+  local which = F.meter_test_role()
+  if F.meter_active then
+    for role in pairs(L.MIXED_EMITTERS) do F.overrides[role] = nil end
+    F.overrides.level = nil
+    F.meter_active = false
+  end
+  if which and F.layout then
+    for role in pairs(L.MIXED_EMITTERS) do
+      if F.layout.offsets[role] then F.overrides[role] = (which == "all" or which == role) and 255 or 0 end
+    end
+    F.overrides.level = 100   -- a Dimmer channel, if present, goes to full
+    F.meter_active = true
+  end
+  F.update_status()
+  F.refresh(0)
+end
+
+-- Show Output: what the driver is sending and, when calibrated, what it expects the meter to read.
+function F.show_output()
+  local lay = F.layout
+  if not lay then print("[" .. F.kind .. "] Show Output: no valid layout") return end
+  local state = F.light and F.light:target_state() or { level = 0 }
+  local out = F.compute()
+  local p = {}
+  p[#p + 1] = string.format("Show Output: level %s%%, requested x %.4f y %.4f (%s)", tostring(state.level or 0),
+    tonumber(state.x) or 0, tonumber(state.y) or 0, state.mode == C.MODE_CCT and
+    string.format("temperature, ~%dK", U.round(C.xy_to_kelvin(state.x or C.D65[1], state.y or C.D65[2]))) or "color")
+  p[#p + 1] = string.format("White Mode: %s | Color Calibration: %s%s", Properties["White Mode"] or "-",
+    Properties["Color Calibration"] or "-", F.meter_test_role() and (" | METER TEST " .. Properties["Meter Test"]) or "")
+  local vals = {}
+  for _, ch in ipairs(lay.channels) do
+    if not ch.pixel or ch.pixel == 1 then
+      vals[#vals + 1] = string.format("DMX %d %s=%d", F.start + ch.offset, ch.role, out[ch.offset] or 0)
+    end
+  end
+  p[#p + 1] = (lay.pixel_count or 1) > 1 and ("first pixel shown, all " .. lay.pixel_count .. " identical: ") or ""
+  p[#p] = p[#p] .. table.concat(vals, ", ")
+  local cal = F.calibration()
+  if cal then
+    local function frac(role)
+      local off = lay.roles[role]
+      return off and (out[off] or 0) / 255 or 0
+    end
+    local dim = lay.roles.dimmer and frac("dimmer") or 1
+    local x, y, lux = C.predict(cal, frac("red") * dim, frac("green") * dim, frac("blue") * dim, frac("white") * dim)
+    local full = cal.red.Y + cal.green.Y + cal.blue.Y + (cal.white and cal.white.Y or 0)
+    p[#p + 1] = string.format("Expected at the meter: x %.4f y %.4f, ~%dK, %.0f lux (%.0f%% of all emitters at full, %.0f lux)",
+      x, y, U.round(C.xy_to_kelvin(x, y)), lux, full > 0 and 100 * lux / full or 0, full)
+  elseif F.calib_error then
+    p[#p + 1] = "No prediction: " .. F.calib_error
+  else
+    p[#p + 1] = "No prediction: Color Calibration is off (enter the meter readings to get one)"
+  end
+  for _, line in ipairs(p) do print("[" .. F.kind .. "] " .. line) end
+end
+
 -- The complete footprint from current intent. Returns offset -> value (0..255).
 function F.compute()
   local lay = F.layout
@@ -526,6 +637,8 @@ function F.compute()
   local mix = C.mix(lay, state, {
     white_mix = (tonumber(Properties["White Mix (%)"]) or 100) / 100,
     rgb_white_mix = Properties["Tunable White Mode"] == F.RGB_WHITE_MIXING,
+    white_max = Properties["White Mode"] == F.WHITE_ALL,
+    calibration = F.calibration(),
     space = F.color_space(),
     hue_offset = tonumber(Properties["Hue Offset (deg)"]) or 0,
     cct_in_color = (tonumber(Properties["CCT In Color Mode"]) or 255) / 255,
@@ -1107,8 +1220,14 @@ function F.on_property(name)
       or name == "Reset Value" or name == "Reset Hold (ms)" then
     F.apply_config(name .. " changed")
   elseif name == "White Mix (%)" or name == "Dimming Curve" or name == "Tunable White Mode"
-      or name == "Hue Offset (deg)" or name == "CCT In Color Mode" then
+      or name == "Hue Offset (deg)" or name == "CCT In Color Mode" or name == "White Mode" then
     F.refresh(0)
+  elseif name == "Color Calibration" or name:match("^%a+ Emitter Reading$") then
+    F.refresh_visibility()
+    F.update_status()
+    F.refresh(0)
+  elseif name == "Meter Test" then
+    F.apply_meter_test()
   elseif name == "Color Space" or name == "Custom Primaries" then
     local _, err = C.parse_primaries(Properties["Custom Primaries"])
     if Properties["Color Space"] == F.CUSTOM_SPACE and err then
@@ -1207,6 +1326,9 @@ function F.install(opts)
       persist = F.schedule_persist,
     })
     F.restore()
+    -- Meter Test never survives a reload: a fixture stuck on one emitter after a reboot would
+    -- look broken.
+    F.set_prop("Meter Test", "Off")
     F.reconcile_config()
     F.refresh_lists()
     F.init_done = true
@@ -1309,6 +1431,7 @@ function F.install(opts)
         elseif action == "REREGISTER" then F.find_node(); F.register("re-register action")
         elseif action == "RESET_MOTORS" then F.reset_motors()
         elseif action == "SHOW_PROXY_CAPS" then F.show_proxy_caps()
+        elseif action == "SHOW_OUTPUT" then F.show_output()
         elseif not (F.ext.action and F.ext.action(action, tParams)) then
           F.debug("unhandled action %s", tostring(action))
         end

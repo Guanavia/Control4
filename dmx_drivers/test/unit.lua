@@ -437,4 +437,82 @@ do
   T.eq(#ex16.pairs, 1, "16-bit hue fades as one pair")
 end
 
+---------------------------------------------------------------------------------------------
+T.section("white mode and measured-emitter calibration")
+do
+  local rgbw = lay("red,green,blue,white", "rgbw")
+  local D65 = { 0.3127, 0.3290 }
+  local function full(m) return { m.red, m.green, m.blue, m.white } end
+  -- Uncalibrated All Emitters: Control4's white part also on R=G=B.
+  local w = C.mix(rgbw, { level = 100, x = D65[1], y = D65[2], mode = C.MODE_FULL }, { white_max = true })
+  T.ok(w.red > 0.999 and w.green > 0.999 and w.blue > 0.999 and w.white > 0.999, "All Emitters: white = every channel full " .. T.show(full(w)))
+  local std = C.mix(rgbw, { level = 100, x = D65[1], y = D65[2], mode = C.MODE_FULL })
+  T.ok(std.red == 0 and std.white > 0.999, "White LED Only: white = W alone (as Control4)")
+  for _, pt in ipairs({ { 0.64, 0.33 }, { 0.15, 0.06 }, { 0.30, 0.60 } }) do
+    local a = C.mix(rgbw, { level = 100, x = pt[1], y = pt[2], mode = C.MODE_FULL })
+    local b = C.mix(rgbw, { level = 100, x = pt[1], y = pt[2], mode = C.MODE_FULL }, { white_max = true })
+    T.eq({ C.to_byte(a.red), C.to_byte(a.green), C.to_byte(a.blue), C.to_byte(a.white) },
+      { C.to_byte(b.red), C.to_byte(b.green), C.to_byte(b.blue), C.to_byte(b.white) }, "All Emitters leaves saturated colour " .. pt[1] .. "," .. pt[2] .. " unchanged")
+  end
+  local pa = C.mix(rgbw, { level = 100, x = 0.28, y = 0.29, mode = C.MODE_FULL })
+  local pb = C.mix(rgbw, { level = 100, x = 0.28, y = 0.29, mode = C.MODE_FULL }, { white_max = true })
+  T.ok(pb.red + pb.green + pb.blue + pb.white > pa.red + pa.green + pa.blue + pa.white, "All Emitters: a pastel gets brighter")
+
+  -- Parsing.
+  T.ok(C.parse_emitter("0.695, 0.304, 210") ~= nil, "reading parses")
+  T.like(select(2, C.parse_emitter("0.695,0.304")) or "", "three numbers", "two numbers refused")
+  T.like(select(2, C.parse_emitter("1.2,0.3,10")) or "", "chromaticity", "x out of range refused")
+  T.like(select(2, C.parse_emitter("0.3,0.3,0")) or "", "lux", "zero lux refused")
+
+  -- Textbook emitters (sRGB primaries, W = D65 as bright as R+G+B): calibration reproduces the
+  -- two white modes exactly.
+  local nominal = { red = { x = 0.64, y = 0.33, Y = 0.2126 }, green = { x = 0.30, y = 0.60, Y = 0.7152 },
+    blue = { x = 0.15, y = 0.06, Y = 0.0722 }, white = { x = 0.3127, y = 0.3290, Y = 1 } }
+  local r, g, b, wl = C.solve_emitters(D65[1], D65[2], nominal, "white_led")
+  T.ok(r < 1e-6 and g < 1e-6 and b < 1e-6 and math.abs(wl - 1) < 1e-6, "calibrated, White LED Only: D65 = W alone")
+  r, g, b, wl = C.solve_emitters(D65[1], D65[2], nominal, "max")
+  T.ok(math.min(r, g, b, wl) > 0.999, "calibrated, All Emitters: D65 = every emitter full")
+
+  -- A 2700K W LED (Alcon-like) with real-ish LED primaries: every in-gamut colour lands on its
+  -- xy in both modes, never past full, and All Emitters is never dimmer.
+  local alcon = { red = { x = 0.695, y = 0.304, Y = 210 }, green = { x = 0.170, y = 0.700, Y = 640 },
+    blue = { x = 0.135, y = 0.055, Y = 95 }, white = { x = 0.4600, y = 0.4110, Y = 820 } }
+  local worst, over, dimmer = 0, 0, 0
+  local targets = { D65, { 0.4600, 0.4110 }, { 0.3805, 0.3768 }, { 0.3460, 0.3590 }, { 0.30, 0.20 },
+    { 0.25, 0.40 }, { 0.55, 0.35 }, { 0.20, 0.15 }, { 0.40, 0.50 } }
+  for _, pt in ipairs(targets) do
+    local lux = {}
+    for _, mode in ipairs({ "white_led", "max" }) do
+      local wr, wg, wb, ww, ok = C.solve_emitters(pt[1], pt[2], alcon, mode)
+      T.ok(ok, mode .. " in gamut " .. pt[1] .. "," .. pt[2])
+      for _, v in ipairs({ wr, wg, wb, ww }) do if v > 1 + 1e-9 or v < 0 then over = over + 1 end end
+      T.near(math.max(wr, wg, wb, ww), 1, 1e-9, mode .. ": brightest emitter at full")
+      local px, py, l = C.predict(alcon, wr, wg, wb, ww)
+      worst = math.max(worst, math.abs(px - pt[1]), math.abs(py - pt[2]))
+      lux[mode] = l
+    end
+    if lux.max < lux.white_led - 1e-6 then dimmer = dimmer + 1 end
+  end
+  T.ok(worst < 1e-6, "calibrated output lands on the requested xy (worst error " .. worst .. ")")
+  T.eq(over, 0, "no emitter outside 0..full")
+  T.eq(dimmer, 0, "All Emitters is never dimmer than White LED Only")
+  r, g, b, wl = C.solve_emitters(0.4600, 0.4110, alcon, "white_led")
+  T.ok(r < 1e-6 and g < 1e-6 and b < 1e-6 and wl > 0.999, "a white matching the W LED is the W LED alone")
+  r, g, b, wl = C.solve_emitters(D65[1], D65[2], alcon, "white_led")
+  T.ok(wl > 0.999 and b > 0.05, "D65 on a 2700K W LED: W full, blue added to correct it")
+  local _, _, _, _, ok = C.solve_emitters(0.08, 0.85, alcon, "max")
+  T.ok(not ok, "outside the gamut is reported")
+  -- Through mix(): RGB-only calibration, and a temperature request keeps its exact xy.
+  local rgb = lay("red,green,blue", "rgb")
+  local m = C.mix(rgb, { level = 100, x = D65[1], y = D65[2], mode = C.MODE_FULL }, { calibration = alcon })
+  local px, py = C.predict(alcon, m.red, m.green, m.blue, 0)
+  T.ok(math.abs(px - D65[1]) < 1e-6 and math.abs(py - D65[2]) < 1e-6, "RGB calibrated: D65 lands on D65")
+  local kx, ky = C.kelvin_to_xy(2200)
+  local mc = C.mix(rgbw, { level = 100, x = kx, y = ky, mode = C.MODE_CCT }, { calibration = alcon })
+  px, py = C.predict(alcon, mc.red, mc.green, mc.blue, mc.white)
+  T.ok(math.abs(px - kx) < 1e-6, "calibrated 2200K preset lands on 2200K (not clamped to CCT Min)")
+  local half = C.mix(rgbw, { level = 50, x = D65[1], y = D65[2], mode = C.MODE_FULL }, { calibration = alcon, white_max = true })
+  T.near(math.max(half.red, half.green, half.blue, half.white), 0.5, 1e-9, "calibrated output still dims")
+end
+
 T.finish()

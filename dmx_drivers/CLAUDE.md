@@ -1,5 +1,8 @@
 # dmx_drivers — Art-Net DMX driver set for Control4
 
+**2026-12-11: White Mode (RGBW max brightness) + measured-emitter Color Calibration built, light
+build 65** — offline-tested, NOT on hardware. See "White Mode and color calibration" at the end.
+
 **2026-11-17: dmx_light now handles PIXEL fixtures** (Alcon 11260 for a client job): see "Pixel
 fixtures in dmx_light". Built + offline-tested, not yet on hardware. The multi-fixture/mover bench
 plan below is paused, not dropped.
@@ -696,3 +699,52 @@ reference strip). The remaining gap is on the FIXTURE side: Alcon output, its ow
 supply or voltage drop. Next step is a positive control, not more maths: run the Alcon's first
 4 channels on Control4's own DMX Light (or the reference strip on ours). Same brightness = the
 fixture; different = us.
+
+## White Mode and color calibration (Dave, 2026-12-11; light build 65) — BUILT, offline-tested, NOT on hardware
+
+**Why:** Alcon quotes "total brightness of RGB+W" for the 11260; Dave wants to measure it and push
+back if their figure is wrong, and wants a general max-brightness test tool. Also wants any colour
+(not only whites) to come out exactly as asked, checked with a light meter (Litt Duo 1; others use
+Sekonic C-800/C-7000). **History, so it is not misremembered again:** the RGBW max-brightness option
+was `Max Brightness` (build 20, 2026-10-11), RETIRED 2026-11-18 with the Control4-parity rework;
+it was discussed but never re-added until this build.
+**Design decisions (Dave):**
+- **NO per-driver colour preset slots.** Control4's **Color agent** already defines colour and white
+  presets (RGB / hue-sat / xy / Kelvin) and propagates them to Composer, Advanced Lighting and
+  Navigator, and can **"get current light color"**. The driver's job is only to make the light
+  produce exactly the xy the agent asks for. Calibration drives everything; presets stay in the agent.
+- **Everything in Composer properties + Actions, nothing in Navigator** (light Extras do not render
+  on this system, 2026-10-11; and calibration is a dealer task, not a client one).
+- Defaults are Control4's behaviour, so existing installs are unchanged: all 459 earlier scenario
+  checks still pass, byte-for-byte.
+**What was built (shared code: color.lua, fixture.lua; properties only in dmx_light):**
+- `White Mode` (RGBW): `White LED Only (as Control4)` / `All Emitters (Max Brightness)`.
+  Uncalibrated All Emitters = Control4's RGBW result with its white part ALSO on R=G=B, renormalised
+  (`C.c4_xy_to_rgbw_max`): white = 255,255,255,255, saturated colours byte-identical.
+- `Color Calibration` (RGB/RGBW): `Off (as Control4)` / `Measured Emitters`, plus `Red/Green/Blue/
+  White Emitter Reading` = `x, y, lux` of each LED alone at full. `C.solve_emitters` solves the mix
+  in linear XYZ: RGB weights are linear in the W weight t, feasible t interval from non-negativity;
+  `white_led` takes the max t (most W), `max` minimises the largest weight (convex piecewise-linear,
+  optimum at an end or a crossing), then scales to full. Out-of-gamut: RGB only, clipped to the
+  gamut edge. Calibrated CCT requests keep their exact xy (Control4's Kelvin re-derivation, clamped
+  to CCT Min/Max, is skipped). White Mix ignored when calibrated. Incomplete/bad readings ->
+  Status `CALIBRATION: ...`, falls back to Control4 maths.
+- `Meter Test` (Off / Red / Green / Blue / White Only / All Emitters Full): emitter overrides +
+  level 100 (dimmer channel full); forced Off on load; Status flag while active.
+- Action `Show Output`: requested xy/level, modes, every channel value (first pixel), and when
+  calibrated the predicted x, y, CCT, lux and % of all-emitters-full.
+- **Distance (Dave asked):** no property, documentation instead. The maths uses readings only
+  relative to each other, so distance cancels IF every reading is from the same spot; lux in Show
+  Output is valid only at that spot; meter at >= 5x the emitting dimension so LEDs blend; warm up.
+**Tests:** 277 unit (sweep: every in-gamut target lands on its xy exactly in both modes, nothing
+past full, All Emitters never dimmer, 2700K W's own white = W alone, D65 on 2700K W = W full +
+blue) + 482 scenario (wire bytes incl. 255x4, 8-bit rounding still D65, Meter Test, Show Output).
+Mutation (calibrated path ignoring White Mode) caught by the scenario.
+**Known limits / open:** assumes linear DMX-to-light (per-channel curves not modelled); the light
+reports the REQUESTED xy to the proxy even when the colour was clipped out of gamut, so "get
+current light color" on an out-of-gamut colour records the request, not the output (option: report
+the predicted xy when calibrated; not done, could make the proxy see an unrequested change).
+RGBWW and Extended are not calibrated. **Bench next:** Meter Test each LED on the Alcon, enter
+readings, compare Show Output with the meter at D65 / 2700K / a saturated preset; All Emitters
+uncalibrated for the RGB+W total-output figure. Property-only change: no Director restart.
+

@@ -239,6 +239,117 @@ function C.c4_cct_to_cold_warm(k, kmin, kmax)
   return 1, U.clamp((k - kmax) / (mid - kmax), 0, 1)
 end
 
+---------------------------------------------------------------------------------------------
+-- Measured-emitter calibration (Dave, 2026-12-11). The dealer meters each emitter ALONE at full
+-- (x, y and lux, any meter that reads CIE 1931 xy: Litt Duo, Sekonic C-800/C-7000...) and types
+-- the readings in. The mix is then solved from those measurements in linear light, so the xy the
+-- Color agent / picker asks for is the xy the fixture produces, whatever its W LED's temperature.
+-- Assumes the fixture's DMX-to-light response is linear (most LED drivers are; if not, the
+-- Dimming Curve is not the fix, a per-channel curve would be).
+---------------------------------------------------------------------------------------------
+
+-- "x, y, lux" -> { x, y, Y }; nil, reason when unusable.
+function C.parse_emitter(text)
+  local v = {}
+  for n in tostring(text or ""):gmatch("[^,%s]+") do v[#v + 1] = tonumber(n) end
+  if #v ~= 3 or not v[1] or not v[2] or not v[3] then return nil, "needs three numbers: x, y, lux" end
+  if v[1] <= 0 or v[1] >= 1 or v[2] <= 0 or v[2] >= 1 or v[1] + v[2] >= 1 then
+    return nil, "x and y must be CIE 1931 chromaticity (between 0 and 1)"
+  end
+  if v[3] <= 0 then return nil, "lux must be above 0" end
+  return { x = v[1], y = v[2], Y = v[3] }
+end
+
+local function emitter_xyz(e)
+  return e.x / e.y * e.Y, e.Y, (1 - e.x - e.y) / e.y * e.Y
+end
+
+-- Weights (0..1, brightest = 1) for the measured emitters that reproduce chromaticity x, y.
+-- em = { red, green, blue [, white] } (parse_emitter tables). mode:
+--   "white_led": as much of the light from the W LED as the colour allows (Control4's intent:
+--                a white that matches the W LED IS the W LED alone);
+--   "max":       the brightest mix of all emitters that still hits the colour exactly.
+-- Colours outside the emitters' gamut are clipped to its edge. Returns r, g, b, w, in_gamut.
+function C.solve_emitters(x, y, em, mode)
+  local R, G, B = { emitter_xyz(em.red) }, { emitter_xyz(em.green) }, { emitter_xyz(em.blue) }
+  local inv = inverse3({ { R[1], G[1], B[1] }, { R[2], G[2], B[2] }, { R[3], G[3], B[3] } })
+  if not inv or not x or not y or y <= 0 then return 0, 0, 0, 0, false end
+  local T = { xyz(x, y) }
+  local function apply(v) -- inv * v
+    return { inv[1][1] * v[1] + inv[1][2] * v[2] + inv[1][3] * v[3],
+             inv[2][1] * v[1] + inv[2][2] * v[2] + inv[2][3] * v[3],
+             inv[3][1] * v[1] + inv[3][2] * v[2] + inv[3][3] * v[3] }
+  end
+  local a = apply(T)                       -- RGB weights with no white
+  local b = em.white and apply({ emitter_xyz(em.white) }) or { 0, 0, 0 }
+  -- RGB weights at white weight t are a - t*b. Feasible t: every weight >= 0.
+  local lo, hi, feasible = 0, em.white and math.huge or 0, true
+  for i = 1, 3 do
+    if b[i] > 1e-12 then hi = math.min(hi, a[i] / b[i])
+    elseif b[i] < -1e-12 then lo = math.max(lo, a[i] / b[i])
+    elseif a[i] < 0 then feasible = false end
+  end
+  local t
+  if not feasible or lo > hi + 1e-12 or hi == math.huge then
+    -- Outside the gamut (or a degenerate white): RGB only, clipped to the gamut edge.
+    t = 0
+  elseif mode == "max" then
+    -- Minimise the largest weight over [lo, hi] (max(...) of linear functions is convex, so the
+    -- optimum is at an end or where two of them cross); the light is then scaled up to full.
+    local f = { function(s) return s end }
+    for i = 1, 3 do f[#f + 1] = function(s) return a[i] - s * b[i] end end
+    local slopes = { { 0, 1 }, { a[1], -b[1] }, { a[2], -b[2] }, { a[3], -b[3] } } -- c + m*s
+    local cand = { lo, hi }
+    for i = 1, 4 do
+      for j = i + 1, 4 do
+        local dm = slopes[i][2] - slopes[j][2]
+        if math.abs(dm) > 1e-12 then cand[#cand + 1] = (slopes[j][1] - slopes[i][1]) / dm end
+      end
+    end
+    local best_v
+    for _, s in ipairs(cand) do
+      if s >= lo - 1e-12 and s <= hi + 1e-12 then
+        s = U.clamp(s, lo, hi)
+        local v = 0
+        for _, fn in ipairs(f) do v = math.max(v, fn(s)) end
+        if not best_v or v < best_v - 1e-12 or (math.abs(v - best_v) <= 1e-12 and s > t) then best_v, t = v, s end
+      end
+    end
+  else
+    t = hi
+  end
+  local w = { math.max(a[1] - t * b[1], 0), math.max(a[2] - t * b[2], 0), math.max(a[3] - t * b[3], 0), t }
+  local in_gamut = feasible and a[1] - t * b[1] >= -1e-9 and a[2] - t * b[2] >= -1e-9 and a[3] - t * b[3] >= -1e-9
+  local m = math.max(w[1], w[2], w[3], w[4])
+  if m <= 0 then return 0, 0, 0, 0, in_gamut end
+  return w[1] / m, w[2] / m, w[3] / m, w[4] / m, in_gamut
+end
+
+-- What the measured emitters produce at the given drive fractions: x, y, lux.
+function C.predict(em, r, g, b, w)
+  local X, Y, Z = 0, 0, 0
+  for _, p in ipairs({ { em.red, r }, { em.green, g }, { em.blue, b }, { em.white, w } }) do
+    if p[1] and (p[2] or 0) > 0 then
+      local ex, ey, ez = emitter_xyz(p[1])
+      X, Y, Z = X + ex * p[2], Y + ey * p[2], Z + ez * p[2]
+    end
+  end
+  local s = X + Y + Z
+  if s <= 0 then return 0, 0, 0 end
+  return X / s, Y / s, Y
+end
+
+-- Control4's RGBW with every emitter used for white: the white part Control4 puts on the W LED
+-- is ALSO driven on R=G=B, then everything is scaled so the brightest is full. Saturated colours
+-- (no white part) are unchanged; the picker's white becomes all four channels at full.
+function C.c4_xy_to_rgbw_max(x, y, wmr)
+  local r, g, b, w = C.c4_xy_to_rgbw(x, y, wmr)
+  r, g, b = r + w, g + w, b + w
+  local m = math.max(r, g, b, w)
+  if m <= 0 then return 0, 0, 0, 0 end
+  return r / m, g / m, b / m, w / m
+end
+
 -- Gamma used for the intensity path. "Auto" = 2.2 when dimming is virtual (emitters scaled), 1.0
 -- when the fixture has its own dimmer channel (the fixture applies its own curve).
 -- Auto = LINEAR, as Control4's DMX Light (ScaleByte: value x brightness / 100). Was 2.2 without
@@ -251,6 +362,8 @@ end
 
 -- The core mix. layout: a compiled layout (layouts.lua). state: { level = 0..100, x, y, mode }.
 -- opts: { white_mix = 0..1, gamma = number, rgb_white_mix = bool (default false),
+--         white_max = bool (RGBW: white from every emitter), calibration = {red, green, blue
+--         [, white]} measured emitters (RGB/RGBW: colour solved from the meter readings),
 --         space = primaries (Extended), hue_offset = degrees (Extended), cct_in_color = 0..1 }.
 --
 -- 2026-11-18 (Dave): RGB / RGBW / RGBWW behave as Control4's own DMX Light. Tunable white pairs
@@ -333,14 +446,28 @@ function C.mix(layout, state, opts)
       if not layout.has_white and layout.has_rgb then e.red, e.green, e.blue = 1, 1, 1 end
     end
   else
-    if mode == C.MODE_CCT then x, y = C.c4_cct_to_xy(kelvin) end
+    -- Control4 re-derives a temperature request from the Kelvin value (clamped to CCT Min/Max).
+    -- Measured calibration keeps the exact xy asked for instead: hitting it is the whole point.
+    if mode == C.MODE_CCT and not (opts.calibration and layout.has_rgb) then x, y = C.c4_cct_to_xy(kelvin) end
     local r, g, b = C.c4_xy_to_rgb(x, y)
     r, g, b = r / 255, g / 255, b / 255
     if layout.has_rgb then
-      if layout.has_white then
-        -- Control4's RGBW (ColorXYtoRGBW): white from the W LED, by saturation.
+      local cal = opts.calibration
+      if cal and (cal.white or not layout.has_white) then
+        -- Measured emitters (opt-in): the colour is solved from the meter readings.
         local w
-        r, g, b, w = C.c4_xy_to_rgbw(x, y, white_mix)
+        r, g, b, w = C.solve_emitters(x, y, layout.has_white and cal or
+          { red = cal.red, green = cal.green, blue = cal.blue }, opts.white_max and "max" or "white_led")
+        if layout.has_white then e.white = w end
+      elseif layout.has_white then
+        -- Control4's RGBW (ColorXYtoRGBW): white from the W LED, by saturation. White Mode
+        -- "All Emitters" (opt-in) drives that white on R/G/B as well.
+        local w
+        if opts.white_max then
+          r, g, b, w = C.c4_xy_to_rgbw_max(x, y, white_mix)
+        else
+          r, g, b, w = C.c4_xy_to_rgbw(x, y, white_mix)
+        end
         e.white = w
       end
       e.red, e.green, e.blue = r, g, b

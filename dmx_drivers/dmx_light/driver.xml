@@ -6,7 +6,7 @@
   <model>Adv DMX Light</model>
   <created>2026-09-24</created>
   <modified>2026-09-24</modified>
-  <version>60</version>
+  <version>65</version>
   <small image_source="c4z">www/icons/device_sm.png</small>
   <large image_source="c4z">www/icons/device_lg.png</large>
   <control>lua_gen</control>
@@ -369,6 +369,69 @@
         <tooltip>How much of the common R/G/B part is moved to the White emitter. 0 = never use White for colors.</tooltip>
       </property>
       <property>
+        <name>White Mode</name>
+        <type>LIST</type>
+        <items>
+          <item>White LED Only (as Control4)</item>
+          <item>All Emitters (Max Brightness)</item>
+        </items>
+        <default>White LED Only (as Control4)</default>
+        <tooltip>RGBW only. White LED Only (as Control4): whites come from the white LED; R/G/B are used for color. All Emitters (Max Brightness): whites and pale colors also drive R/G/B, so full white is every channel at 255, the fixture's total RGB+W output. Saturated colors are the same either way. With Color Calibration on, both modes hit the measured color exactly; All Emitters picks the brightest mix that does.</tooltip>
+      </property>
+      <property>
+        <name>Calibration</name>
+        <type>LABEL</type>
+        <default>Calibration</default>
+      </property>
+      <property>
+        <name>Color Calibration</name>
+        <type>LIST</type>
+        <items>
+          <item>Off (as Control4)</item>
+          <item>Measured Emitters</item>
+        </items>
+        <default>Off (as Control4)</default>
+        <tooltip>RGB and RGBW. Off: colors are converted with Control4's standard maths (textbook sRGB LEDs, white LED assumed neutral). Measured Emitters: colors are mixed from YOUR meter readings of this fixture's LEDs, so the color a Color agent preset or the picker asks for (x,y or Kelvin) is the color the fixture actually produces, whatever its white LED's temperature. Use Meter Test to light each LED alone, then enter the readings below.</tooltip>
+      </property>
+      <property>
+        <name>Red Emitter Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Meter reading with ONLY the red LED at full (Meter Test: Red Only): CIE 1931 x, y and lux, e.g. 0.6950, 0.3040, 210. Measure every LED from the same position and distance.</tooltip>
+      </property>
+      <property>
+        <name>Green Emitter Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Meter reading with ONLY the green LED at full (Meter Test: Green Only): x, y, lux, e.g. 0.1700, 0.7000, 640.</tooltip>
+      </property>
+      <property>
+        <name>Blue Emitter Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Meter reading with ONLY the blue LED at full (Meter Test: Blue Only): x, y, lux, e.g. 0.1350, 0.0550, 95.</tooltip>
+      </property>
+      <property>
+        <name>White Emitter Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>RGBW only. Meter reading with ONLY the white LED at full (Meter Test: White Only): x, y, lux, e.g. 0.4600, 0.4110, 820 for a 2700K white LED.</tooltip>
+      </property>
+      <property>
+        <name>Meter Test</name>
+        <type>LIST</type>
+        <items>
+          <item>Off</item>
+          <item>Red Only</item>
+          <item>Green Only</item>
+          <item>Blue Only</item>
+          <item>White Only</item>
+          <item>All Emitters Full</item>
+        </items>
+        <default>Off</default>
+        <tooltip>Drives one LED alone at full (or every LED at full), overriding the light, so it can be metered. Holds until set back to Off; always Off after a reload. Run the Show Output action to see what is being sent.</tooltip>
+      </property>
+      <property>
         <name>CCT Min (K)</name>
         <type>RANGED_INTEGER</type>
         <minimum>1000</minimum>
@@ -405,6 +468,10 @@
       <action>
         <name>Re-register with Node</name>
         <command>REREGISTER</command>
+      </action>
+      <action>
+        <name>Show Output</name>
+        <command>SHOW_OUTPUT</command>
       </action>
       <action>
         <name>Show Proxy Capabilities</name>

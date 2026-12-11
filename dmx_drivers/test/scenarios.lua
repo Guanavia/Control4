@@ -1386,6 +1386,80 @@ do
 end
 
 ---------------------------------------------------------------------------------------------
+---------------------------------------------------------------------------------------------
+T.section("light: White Mode, measured calibration, Meter Test, Show Output")
+do
+  local sim, node, par1, par2 = rig()
+  T.eq({ par1.hidden["White Mode"], par1.hidden["Color Calibration"], par1.hidden["Meter Test"] },
+    { false, false, false }, "RGBW: White Mode, Color Calibration and Meter Test shown")
+  T.eq(par1.hidden["Red Emitter Reading"], true, "readings hidden while calibration is Off")
+  sim:proxy(par1, "SET_COLOR_TARGET", color(0.3127, 0.3290))
+  sim:proxy(par1, "SET_LEVEL", { LEVEL = 100 })
+  sim:advance(100)
+  T.eq(sim:slots(1, 4), { 0, 0, 0, 255 }, "default: white = W alone (as Control4)")
+  sim:set_property(par1, "White Mode", "All Emitters (Max Brightness)")
+  sim:advance(100)
+  T.eq(sim:slots(1, 4), { 255, 255, 255, 255 }, "All Emitters: white = RGB+W all at 255")
+  sim:proxy(par1, "SET_COLOR_TARGET", color(0.64, 0.33))
+  sim:advance(100)
+  T.eq(sim:slots(1, 4), { 255, 0, 0, 0 }, "All Emitters: red unchanged")
+
+  -- Calibration on with a bad reading: Status says so, output stays on Control4's maths.
+  sim:set_property(par1, "Color Calibration", "Measured Emitters")
+  T.eq({ par1.hidden["Red Emitter Reading"], par1.hidden["White Emitter Reading"] }, { false, false }, "readings shown when calibrating")
+  T.like(status(par1), "CALIBRATION:.*Red Emitter Reading", "missing readings reported in Status")
+  sim:set_property(par1, "Red Emitter Reading", "0.695, 0.304, 210")
+  sim:set_property(par1, "Green Emitter Reading", "0.170, 0.700, 640")
+  sim:set_property(par1, "Blue Emitter Reading", "0.135, 0.055, 95")
+  sim:set_property(par1, "White Emitter Reading", "0.4600, 0.4110, 820")
+  T.ok(not status(par1):find("CALIBRATION", 1, true), "complete readings clear the Status warning")
+  sim:proxy(par1, "SET_COLOR_TARGET", color(0.4600, 0.4110))
+  sim:set_property(par1, "White Mode", "White LED Only (as Control4)")
+  sim:advance(100)
+  T.eq(sim:slots(1, 4), { 0, 0, 0, 255 }, "calibrated: the W LED's own white is W alone")
+  sim:proxy(par1, "SET_COLOR_TARGET", color(0.3127, 0.3290))
+  sim:advance(100)
+  local d = sim:slots(1, 4)
+  T.ok(d[4] == 255 and d[3] > 10, "calibrated D65 on a 2700K W: W full + blue correction " .. T.show(d))
+  local pr = C.predict({ red = C.parse_emitter("0.695,0.304,210"), green = C.parse_emitter("0.170,0.700,640"),
+    blue = C.parse_emitter("0.135,0.055,95"), white = C.parse_emitter("0.46,0.411,820") }, d[1] / 255, d[2] / 255, d[3] / 255, d[4] / 255)
+  T.near(pr, 0.3127, 0.002, "the bytes on the wire produce D65 (within 8-bit rounding)")
+  sim:set_property(par1, "White Mode", "All Emitters (Max Brightness)")
+  sim:advance(100)
+  local m = sim:slots(1, 4)
+  T.ok(m[1] + m[2] + m[3] > d[1] + d[2] + d[3] and math.max(m[1], m[2], m[3], m[4]) == 255, "calibrated All Emitters: brighter D65 " .. T.show(m))
+
+  -- Show Output prints the bytes and the expected meter reading.
+  par1.printed = {}
+  sim:action(par1, "SHOW_OUTPUT")
+  local text = table.concat(par1.printed, "\n")
+  T.like(text, "DMX 1 red=" .. m[1], "Show Output lists the channel values")
+  T.like(text, "Expected at the meter: x 0%.31", "Show Output predicts the meter reading")
+
+  -- Meter Test: one emitter at full whatever the light is doing, then back.
+  sim:proxy(par1, "SET_LEVEL", { LEVEL = 0 })
+  sim:advance(100)
+  sim:set_property(par1, "Meter Test", "Blue Only")
+  sim:advance(100)
+  T.eq(sim:slots(1, 4), { 0, 0, 255, 0 }, "Meter Test Blue Only: blue alone at full, light off or not")
+  T.like(status(par1), "METER TEST ACTIVE", "Status flags the meter test")
+  sim:set_property(par1, "Meter Test", "All Emitters Full")
+  sim:advance(100)
+  T.eq(sim:slots(1, 4), { 255, 255, 255, 255 }, "Meter Test All Emitters Full")
+  sim:set_property(par1, "Meter Test", "Off")
+  sim:advance(100)
+  T.eq(sim:slots(1, 4), { 0, 0, 0, 0 }, "Meter Test Off: back to the light (off)")
+  T.ok(not status(par1):find("METER TEST", 1, true), "and the Status flag clears")
+  -- A real dimmer channel goes to full during the test.
+  sim:set_property(par2, "Meter Test", "Red Only")
+  sim:advance(100)
+  T.eq(sim:slots(5, 9), { 255, 255, 0, 0, 0 }, "8ch par: dimmer full + red alone")
+  sim:set_property(par2, "Meter Test", "Off")
+  -- Identify is not clobbered by Meter Test Off.
+  T.eq(par2.env.Properties["Meter Test"], "Off", "par2 test off")
+  no_failures()
+end
+
 T.section("negative controls: the checks above can fail")
 do
   -- If the frame decoder or the slot helper were broken, every "reaches the wire" check would be
