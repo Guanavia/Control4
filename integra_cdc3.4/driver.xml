@@ -6,7 +6,7 @@
   <model>CDC-3.4</model>
   <created>2026-11-30</created>
   <modified>2026-11-30</modified>
-  <version>3</version>
+  <version>4</version>
   <small>devices_sm/cd.gif</small>
   <large>devices_lg/cd.gif</large>
   <control>lua_gen</control>

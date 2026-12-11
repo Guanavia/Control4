@@ -1,8 +1,8 @@
 # integra_cdc3.4 — Integra CDC-3.4 6-disc CD changer driver
 
-**Status: OPEN, v0.2.1. v0.2.0 INSTALLED AT A CLIENT (2026-12) and working well per Dave.
-Only open item: multi-disc behaviour (GO_TO_DISC across discs, disc-then-track) - the client
-had only one disc available, so it is untested.**
+**Status: SHIPPED v1.0.0 (2026-12-11).** Installed at a client and working well (Dave). Two
+follow-ups, neither blocking: two-digit track entry (any 10+ track CD tests it) and multi-disc
+select / disc-then-track timing (needs several discs loaded). See "Follow-ups" below.
 
 Package: `lensshift_integra_cdc34.c4z`, display name `Integra CDC-3.4 (LensShift)`. Build with
 `./build.sh` (luac, scopecheck, XML checks, IR id cross-check, version auto-bump, @BUILD@ stamp).
@@ -62,12 +62,11 @@ service manual did not.
 - IR: all 55 Control4 codes verbatim (all NEC D2 2C, valid inverse bytes; "11"-"20" direct-track
   run 0x50-0x59). Track entry over IR: 1-10 direct, 11-20 direct, else `>10` + digits.
 
-## Next (when the client has several discs loaded)
+## Follow-ups after 1.0.0 (not blocking)
 1. GO_TO_DISC 1-6 and Next/Previous Disc; Disc Slots and Disc Changed should follow.
 2. GO_TO_DISC_TRACK (e.g. disc 3 track 12) - checks the 3 s carousel wait is long enough.
 3. GO_TO_TRACK 12 and 23 if not already tried - multi-digit NUM + SRCTR entry is still the one
    protocol point the sheet leaves ambiguous.
-4. Then ship 1.0.0.
 
 ## Reference files (local only, gitignored — Control4 / Onkyo / Integra copyright)
 - `research/rc_protocol/RS-232_CD.xls` (+ `.txt` dump) — Remote Central, see above.
