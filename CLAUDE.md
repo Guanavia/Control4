@@ -989,7 +989,7 @@ implementation (Snap One's template is licence-incompatible with this public rep
 decisions, test coverage and the bench checklist: `dmx_drivers/CLAUDE.md`. Next: bench session
 when the hardware is on site.
 
-### integra_cdc3.4 — OPEN, v0.2.0 (2026-11-30, offline-tested, NOT yet on hardware)
+### integra_cdc3.4 — OPEN, v0.2.1 (installed at a client 2026-12, working; multi-disc untested)
 Integra CDC-3.4 6-disc CD changer: disc changer proxy, RS-232 two-way (Onkyo's v1.00 CD protocol,
 unit `!4`, found on Remote Central) or IR (Control4's 55 codes), analog/coax/optical outputs,
 CD-Text and per-slot status. Findings, decisions and bench checklist: `integra_cdc3.4/CLAUDE.md`.
