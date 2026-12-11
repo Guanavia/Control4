@@ -20,6 +20,11 @@ living. Say "update the driver and run X"; give the findings, the decisions and 
 for, not the click path. Surface a Composer mechanism ONLY when it is itself the finding (e.g.
 "the local driver DB and the controller hold separate copies, which is why the version lagged").
 
+**Build full-featured drivers (Dave, 2026-12-11).** When adding a capability for the case in hand,
+build it for every variant the driver supports that could plausibly need it (e.g. calibration for
+RGBW -> every tunable fixture type), so a future install is already covered. High-end clients get
+picky about everything. Defaults stay as the vendor's behaviour; the extras are opt-in.
+
 **Keep replies brief, must-know first (Dave, 2026-11-17).** Lead with the answer and the decision
 needed; skip the full breakdown unless asked. He will ask for detail when he wants it.
 
