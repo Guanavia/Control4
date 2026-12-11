@@ -44,6 +44,10 @@ local F = {
   ext = {},              -- hooks the mover fills in
 }
 
+-- Calibration reading property names (used by visibility, long before the calibration code).
+local function cct_prop(v) return "CCT Channel " .. v .. " Reading" end
+local function hue_prop(h) return "Hue " .. h .. " Reading" end
+
 F.PROXY_BINDING = 5001
 F.BUTTON_BASE = 300
 F.PERSIST_KEY = "DMX_FIXTURE_STATE"
@@ -235,15 +239,21 @@ function F.refresh_visibility()
   F.show_prop("CCT Max (K)", cct)
   F.show_prop("White Mix (%)", lay and lay.has_white and lay.has_rgb or false)
   F.show_prop("Tunable White Mode", lay and lay.type_id == "rgb_tw" or false)
-  local rgbw = lay and lay.has_rgb and lay.has_white and not lay.has_ww_cw and not lay.extended or false
-  local calibratable = lay and lay.has_rgb and not lay.has_ww_cw and not lay.extended and not lay.manual or false
-  local measured = calibratable and Properties["Color Calibration"] == F.MEASURED
+  local rgbw = lay and ((lay.has_rgb and lay.has_white and not lay.has_ww_cw and not lay.extended)
+    or lay.multi) or false
+  local needs = F.calib_needs(lay)
+  local measured = needs and Properties["Color Calibration"] == F.MEASURED or false
   F.show_prop("White Mode", rgbw)
-  F.show_prop("Calibration", calibratable)
-  F.show_prop("Color Calibration", calibratable)
-  F.show_prop("Meter Test", calibratable)
-  for _, name in ipairs({ "Red", "Green", "Blue" }) do F.show_prop(name .. " Emitter Reading", measured) end
-  F.show_prop("White Emitter Reading", measured and rgbw)
+  F.show_prop("Calibration", needs and true or false)
+  F.show_prop("Color Calibration", needs and true or false)
+  F.show_prop("Meter Test", needs and true or false)
+  local want = {}
+  if measured then for _, role in ipairs(needs.emitters) do want[role] = true end end
+  for role, name in pairs(F.EMITTERS) do F.show_prop(name .. " Emitter Reading", want[role] or false) end
+  for _, v in ipairs(F.CCT_POINTS) do F.show_prop(cct_prop(v), measured and needs.cct or false) end
+  for _, h in ipairs(F.HUE_POINTS) do F.show_prop(hue_prop(h), measured and needs.wheel or false) end
+  F.show_prop(F.HUE_WHITE_PROP, measured and needs.wheel or false)
+  F.refresh_meter_list()
   local ext = lay and lay.extended or false
   F.show_prop("Color Space", ext)
   F.show_prop("Custom Primaries", ext and Properties["Color Space"] == F.CUSTOM_SPACE)
@@ -546,22 +556,68 @@ end
 F.WHITE_ALL = "All Emitters (Max Brightness)"
 F.EMITTER_NOTE = "1 Pixel = 1 set of emitter channels. See documentation."
 F.MEASURED = "Measured Emitters"
-F.EMITTERS = { red = "Red", green = "Green", blue = "Blue", white = "White" }
+-- Reading property per emitter role ("<name> Emitter Reading").
+F.EMITTERS = { red = "Red", green = "Green", blue = "Blue", white = "White", warm_white = "Warm White",
+  cool_white = "Cool White", amber = "Amber", lime = "Lime", cyan = "Cyan", indigo = "Indigo",
+  deep_red = "Deep Red", mint = "Mint" }
+F.CCT_POINTS = { 0, 64, 128, 191, 255 }
+F.HUE_POINTS = { 0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330 }
+F.HUE_WHITE_PROP = "Hue White Reading"
+
+-- What a layout can be calibrated with: the emitters to meter (each alone at full), whether its
+-- CCT channel is mapped, whether its hue wheel is mapped. nil when nothing can be calibrated.
+function F.calib_needs(lay)
+  lay = lay or F.layout
+  if not lay or lay.manual or lay.type_id == "dimmer" or lay.switch then return nil end
+  local n = { emitters = {}, cct = lay.has_cct or false, wheel = lay.extended or false }
+  if lay.multi then
+    for _, role in ipairs(lay.mix_roles) do n.emitters[#n.emitters + 1] = role end
+  elseif not lay.extended then
+    for _, role in ipairs(L.MIX_ORDER) do
+      -- With a CCT channel the white LEDs run full and the channel tints them: nothing to meter.
+      if L.MIXED_EMITTERS[role] and lay.roles[role] and not (lay.has_cct and L.WHITE_EMITTERS[role]) then
+        n.emitters[#n.emitters + 1] = role
+      end
+    end
+  end
+  if #n.emitters < 2 then n.emitters = {} end
+  if #n.emitters == 0 and not n.cct and not n.wheel then return nil end
+  return n
+end
 
 -- Parsed meter readings when Color Calibration is on and every reading the layout needs is
 -- usable; nil otherwise (F.calib_error says why when it is on but unusable).
+-- { emit = {role = {x,y,Y}}, cct = {{v, k}...}, wheel = {white, points} }
 function F.calibration()
   F.calib_error = nil
-  local lay = F.layout
-  if not lay or Properties["Color Calibration"] ~= F.MEASURED then return nil end
-  if not lay.has_rgb or lay.has_ww_cw or lay.extended or lay.manual then return nil end
+  local needs = F.calib_needs()
+  if not needs or Properties["Color Calibration"] ~= F.MEASURED then return nil end
   local cal, bad = {}, {}
-  for _, role in ipairs({ "red", "green", "blue", "white" }) do
-    if role ~= "white" or lay.has_white then
+  if #needs.emitters > 0 then
+    cal.emit = {}
+    for _, role in ipairs(needs.emitters) do
       local name = F.EMITTERS[role] .. " Emitter Reading"
       local e, err = C.parse_emitter(Properties[name])
-      if e then cal[role] = e else bad[#bad + 1] = name .. " " .. err end
+      if e then cal.emit[role] = e else bad[#bad + 1] = name .. " " .. err end
     end
+  end
+  if needs.cct then
+    cal.cct = {}
+    for _, v in ipairs(F.CCT_POINTS) do
+      local e, err = C.parse_emitter(Properties[cct_prop(v)], true)
+      if e then cal.cct[#cal.cct + 1] = { v = v / 255, k = C.xy_to_kelvin(e.x, e.y), e = e }
+      else bad[#bad + 1] = cct_prop(v) .. " " .. err end
+    end
+  end
+  if needs.wheel then
+    local w = { points = {} }
+    for _, h in ipairs(F.HUE_POINTS) do
+      local e, err = C.parse_emitter(Properties[hue_prop(h)], true)
+      if e then w.points[#w.points + 1] = { h = h, x = e.x, y = e.y } else bad[#bad + 1] = hue_prop(h) .. " " .. err end
+    end
+    local e, err = C.parse_emitter(Properties[F.HUE_WHITE_PROP], true)
+    if e then w.white = { x = e.x, y = e.y } else bad[#bad + 1] = F.HUE_WHITE_PROP .. " " .. err end
+    cal.wheel = w
   end
   if #bad > 0 then
     F.calib_error = table.concat(bad, "; ")
@@ -570,23 +626,112 @@ function F.calibration()
   return cal
 end
 
--- Meter Test: one emitter (or all) at full, everything else off, overriding the light.
-local METER_TEST = { ["Red Only"] = "red", ["Green Only"] = "green", ["Blue Only"] = "blue",
-  ["White Only"] = "white", ["All Emitters Full"] = "all" }
-function F.meter_test_role()
-  return METER_TEST[Properties["Meter Test"] or "Off"]
+-- The colour-temperature range the readings say the fixture can make (warm/cool pair, or the CCT
+-- channel table), or nil.
+function F.measured_cct_range(cal)
+  cal = cal or F.calibration()
+  if not cal or not F.layout or not F.layout.supports_cct or F.layout.multi then return nil end
+  local ks = {}
+  if cal.cct then
+    for _, r in ipairs(cal.cct) do ks[#ks + 1] = r.k end
+  elseif cal.emit and cal.emit.warm_white and cal.emit.cool_white then
+    ks[1] = C.xy_to_kelvin(cal.emit.warm_white.x, cal.emit.warm_white.y)
+    ks[2] = C.xy_to_kelvin(cal.emit.cool_white.x, cal.emit.cool_white.y)
+  end
+  if #ks < 2 then return nil end
+  local lo, hi = math.min(unpack(ks)), math.max(unpack(ks))
+  return U.clamp(U.round(lo / 10) * 10, 1000, 10000), U.clamp(U.round(hi / 10) * 10, 1000, 10000)
 end
 
+-- Readings changed: with a valid calibration the CCT range comes from the meter, not a guess.
+function F.calibration_changed()
+  local lo, hi = F.measured_cct_range()
+  if lo and hi and lo < hi and (tonumber(Properties["CCT Min (K)"]) ~= lo or tonumber(Properties["CCT Max (K)"]) ~= hi) then
+    F.set_prop("CCT Min (K)", U.int(lo))
+    F.set_prop("CCT Max (K)", U.int(hi))
+    F.critical("CCT Min/Max set to the measured range %dK-%dK", lo, hi)
+    F.apply_config("measured CCT range")
+  end
+end
+
+-- Meter Test choices for the running layout: each emitter alone, all of them, the CCT channel
+-- positions, the hue wheel positions. Value -> what to drive.
+function F.meter_items()
+  local items, map = { "Off" }, {}
+  local needs = F.calib_needs()
+  if needs then
+    for _, role in ipairs(needs.emitters) do
+      local label = F.EMITTERS[role] .. " Only"
+      items[#items + 1], map[label] = label, { emitter = role }
+    end
+    if #needs.emitters >= 2 then items[#items + 1], map["All Emitters Full"] = "All Emitters Full", { emitter = "all" } end
+    if needs.cct then
+      for _, v in ipairs(F.CCT_POINTS) do
+        local label = "CCT Channel " .. v
+        items[#items + 1], map[label] = label, { cct = v }
+      end
+    end
+    if needs.wheel then
+      for _, h in ipairs(F.HUE_POINTS) do
+        local label = "Hue " .. h
+        items[#items + 1], map[label] = label, { hue = h }
+      end
+      items[#items + 1], map["Hue White"] = "Hue White", { hue_white = true }
+    end
+  end
+  return items, map
+end
+
+function F.refresh_meter_list()
+  if not Properties or Properties["Meter Test"] == nil then return end
+  local items, map = F.meter_items()
+  local cur = Properties["Meter Test"]
+  local dropped = cur ~= "Off" and not map[cur]
+  if dropped then cur = "Off" end
+  C4:UpdatePropertyList("Meter Test", table.concat(items, ","), cur)
+  Properties["Meter Test"] = cur
+  if dropped and F.meter_active then F.apply_meter_test() end
+end
+
+function F.meter_test_role()
+  local _, map = F.meter_items()
+  return map[Properties["Meter Test"] or "Off"]
+end
+
+local METER_ROLES = { "cct", "hue", "hue_fine", "saturation" }
 function F.apply_meter_test()
   local which = F.meter_test_role()
   if F.meter_active then
-    for role in pairs(L.MIXED_EMITTERS) do F.overrides[role] = nil end
+    for role in pairs(L.MIX_EMITTERS) do F.overrides[role] = nil end
+    for _, role in ipairs(METER_ROLES) do F.overrides[role] = nil end
     F.overrides.level = nil
     F.meter_active = false
   end
-  if which and F.layout then
-    for role in pairs(L.MIXED_EMITTERS) do
-      if F.layout.offsets[role] then F.overrides[role] = (which == "all" or which == role) and 255 or 0 end
+  local lay = F.layout
+  if which and lay then
+    local function set(role, v) if lay.offsets[role] then F.overrides[role] = v end end
+    for role in pairs(L.MIX_EMITTERS) do set(role, 0) end
+    if which.emitter then
+      for role in pairs(L.MIX_EMITTERS) do
+        if which.emitter == "all" or which.emitter == role then set(role, 255) end
+      end
+      if which.emitter == "all" and lay.has_cct then set("cct", 128) end
+    elseif which.cct then
+      -- Whites full (or R=G=B when the fixture has no white LED), the CCT channel at the point.
+      local any_white = false
+      for role in pairs(L.WHITE_EMITTERS) do if lay.offsets[role] then set(role, 255); any_white = true end end
+      if not any_white then for _, role in ipairs({ "red", "green", "blue" }) do set(role, 255) end end
+      set("cct", which.cct)
+    elseif which.hue or which.hue_white then
+      local f = (which.hue or 0) / 360
+      if lay.offsets.hue_fine then
+        local c, fine = C.to_16(f)
+        set("hue", c); set("hue_fine", fine)
+      else
+        set("hue", C.to_byte(f))
+      end
+      set("saturation", which.hue_white and 0 or 255)
+      if lay.has_cct then set("cct", C.to_byte(U.clamp((tonumber(Properties["CCT In Color Mode"]) or 255) / 255, 0, 1))) end
     end
     F.overrides.level = 100   -- a Dimmer channel, if present, goes to full
     F.meter_active = true
@@ -598,40 +743,57 @@ end
 -- Show Output: what the driver is sending and, when calibrated, what it expects the meter to read.
 function F.show_output()
   local lay = F.layout
-  if not lay then print("[" .. F.kind .. "] Show Output: no valid layout") return end
+  local function say(line) print("[" .. F.kind .. "] " .. line) end
+  if not lay then say("Show Output: no valid layout") return end
   local state = F.light and F.light:target_state() or { level = 0 }
   local out = F.compute()
-  local p = {}
-  p[#p + 1] = string.format("Show Output: level %s%%, requested x %.4f y %.4f (%s)", tostring(state.level or 0),
-    tonumber(state.x) or 0, tonumber(state.y) or 0, state.mode == C.MODE_CCT and
-    string.format("temperature, ~%dK", U.round(C.xy_to_kelvin(state.x or C.D65[1], state.y or C.D65[2]))) or "color")
-  p[#p + 1] = string.format("White Mode: %s | Color Calibration: %s%s", Properties["White Mode"] or "-",
-    Properties["Color Calibration"] or "-", F.meter_test_role() and (" | METER TEST " .. Properties["Meter Test"]) or "")
+  local sx, sy = tonumber(state.x) or C.D65[1], tonumber(state.y) or C.D65[2]
+  say(string.format("Show Output: level %s%%, requested x %.4f y %.4f, ~%dK, Duv %+.4f (%s)", tostring(state.level or 0),
+    sx, sy, U.round(C.xy_to_kelvin(sx, sy)), C.duv(sx, sy), state.mode == C.MODE_CCT and "temperature" or "color"))
+  say(string.format("White Mode: %s | Tunable White Mode: %s | Color Calibration: %s%s", Properties["White Mode"] or "-",
+    Properties["Tunable White Mode"] or "-", Properties["Color Calibration"] or "-",
+    F.meter_test_role() and (" | METER TEST " .. Properties["Meter Test"]) or ""))
   local vals = {}
   for _, ch in ipairs(lay.channels) do
     if not ch.pixel or ch.pixel == 1 then
       vals[#vals + 1] = string.format("DMX %d %s=%d", F.start + ch.offset, ch.role, out[ch.offset] or 0)
     end
   end
-  p[#p + 1] = (lay.pixel_count or 1) > 1 and ("first pixel shown, all " .. lay.pixel_count .. " identical: ") or ""
-  p[#p] = p[#p] .. table.concat(vals, ", ")
+  say(((lay.pixel_count or 1) > 1 and ("first pixel shown, all " .. lay.pixel_count .. " identical: ") or "")
+    .. table.concat(vals, ", "))
   local cal = F.calibration()
-  if cal then
-    local function frac(role)
-      local off = lay.roles[role]
-      return off and (out[off] or 0) / 255 or 0
-    end
-    local dim = lay.roles.dimmer and frac("dimmer") or 1
-    local x, y, lux = C.predict(cal, frac("red") * dim, frac("green") * dim, frac("blue") * dim, frac("white") * dim)
-    local full = cal.red.Y + cal.green.Y + cal.blue.Y + (cal.white and cal.white.Y or 0)
-    p[#p + 1] = string.format("Expected at the meter: x %.4f y %.4f, ~%dK, %.0f lux (%.0f%% of all emitters at full, %.0f lux)",
-      x, y, U.round(C.xy_to_kelvin(x, y)), lux, full > 0 and 100 * lux / full or 0, full)
-  elseif F.calib_error then
-    p[#p + 1] = "No prediction: " .. F.calib_error
-  else
-    p[#p + 1] = "No prediction: Color Calibration is off (enter the meter readings to get one)"
+  if not cal then
+    if F.calib_error then say("No prediction: " .. F.calib_error)
+    elseif F.calib_needs() then say("No prediction: Color Calibration is off (enter the meter readings to get one)")
+    else say("No prediction: this fixture type has nothing to calibrate") end
+    return
   end
-  for _, line in ipairs(p) do print("[" .. F.kind .. "] " .. line) end
+  local function frac(role)
+    local off = lay.roles[role]
+    return off and (out[off] or 0) / 255 or 0
+  end
+  local dim = lay.roles.dimmer and frac("dimmer") or 1
+  if cal.emit then
+    local drive, full = {}, 0
+    for role, e in pairs(cal.emit) do
+      drive[role] = frac(role) * dim
+      full = full + e.Y
+    end
+    local x, y, lux = C.predict(cal.emit, drive)
+    say(string.format("Expected at the meter: x %.4f y %.4f, ~%dK, Duv %+.4f, %.0f lux (%.0f%% of all emitters at full, %.0f lux)",
+      x, y, U.round(C.xy_to_kelvin(x, y)), C.duv(x, y), lux, full > 0 and 100 * lux / full or 0, full))
+  end
+  if cal.cct and lay.roles.cct then
+    local k = C.cct_from_channel(frac("cct"), cal.cct)
+    say(string.format("CCT channel %d: the fixture's measured ~%dK at that setting", out[lay.roles.cct] or 0, U.round(k)))
+  end
+  if cal.wheel and lay.roles.hue then
+    local h = frac("hue") * 360
+    if lay.roles.hue_fine then h = ((out[lay.roles.hue] or 0) * 256 + (out[lay.roles.hue_fine] or 0)) / 65535 * 360 end
+    local sat = frac("saturation")
+    local x, y = C.wheel_forward(h, sat, cal.wheel)
+    say(string.format("Expected at the meter: x %.4f y %.4f (hue %.1f deg, saturation %.0f%%, from the measured wheel)", x, y, h, sat * 100))
+  end
 end
 
 -- The complete footprint from current intent. Returns offset -> value (0..255).
@@ -648,7 +810,8 @@ function F.compute()
   end
   local mix = C.mix(lay, state, {
     white_mix = (tonumber(Properties["White Mix (%)"]) or 100) / 100,
-    rgb_white_mix = Properties["Tunable White Mode"] == F.RGB_WHITE_MIXING,
+    rgb_white_mix = Properties["Tunable White Mode"] == F.RGB_WHITE_MIXING or Properties["Tunable White Mode"] == F.WHITE_ALL,
+    tw_max = Properties["Tunable White Mode"] == F.WHITE_ALL,
     white_max = Properties["White Mode"] == F.WHITE_ALL,
     calibration = F.calibration(),
     space = F.color_space(),
@@ -672,7 +835,8 @@ function F.compute()
       v = select(2, C.to_16(mix.hue))
     elseif (role == "hue" or role == "saturation") and mix[role] ~= nil then
       v = C.to_byte(mix[role])
-    elseif mix[role] ~= nil and (role == "dimmer" or (not lay.manual and (L.MIXED_EMITTERS[role] or role == "cct"))) then
+    elseif mix[role] ~= nil and (role == "dimmer" or (not lay.manual and (L.MIXED_EMITTERS[role] or role == "cct"
+        or (lay.multi and L.MIX_EMITTERS[role])))) then
       v = C.to_byte(mix[role])
     elseif F.overrides[role] ~= nil then
       v = F.overrides[role]
@@ -1224,9 +1388,11 @@ function F.on_property(name)
   elseif name == "White Mix (%)" or name == "Dimming Curve" or name == "Tunable White Mode"
       or name == "Hue Offset (deg)" or name == "CCT In Color Mode" or name == "White Mode" then
     F.refresh(0)
-  elseif name == "Color Calibration" or name:match("^%a+ Emitter Reading$") then
+  elseif name == "Color Calibration" or name:match(" Emitter Reading$") or name:match("^CCT Channel %d+ Reading$")
+      or name:match("^Hue %d+ Reading$") or name == F.HUE_WHITE_PROP then
     F.refresh_visibility()
     F.update_status()
+    F.calibration_changed()
     F.refresh(0)
   elseif name == "Meter Test" then
     F.apply_meter_test()

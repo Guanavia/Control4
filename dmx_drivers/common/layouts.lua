@@ -36,6 +36,9 @@ L.ROLES = {
   uv              = { label = "UV",                group = "color_extra" },
   lime            = { label = "Lime",              group = "color_extra" },
   cyan            = { label = "Cyan",              group = "color_extra" },
+  indigo          = { label = "Indigo / Royal Blue", group = "color_extra" },
+  deep_red        = { label = "Deep Red",          group = "color_extra" },
+  mint            = { label = "Mint",              group = "color_extra" },
   strobe          = { label = "Strobe/Shutter",    group = "beam" },
   strobe_duration = { label = "Strobe Duration",   group = "beam" },
   zoom            = { label = "Zoom",              group = "beam" },
@@ -63,12 +66,19 @@ L.ROLES = {
 
 -- Emitters the color engine drives from light_v2 xy/CCT.
 L.MIXED_EMITTERS = { red = true, green = true, blue = true, white = true, warm_white = true, cool_white = true }
+-- Every visible-light emitter a measured calibration can mix (UV is not visible light: it stays a
+-- Set Control channel). The extra colours are mixed only by the Multi-Emitter (Measured) type.
+L.MIX_EMITTERS = { red = true, green = true, blue = true, white = true, warm_white = true, cool_white = true,
+  amber = true, lime = true, cyan = true, indigo = true, deep_red = true, mint = true }
+L.MIX_ORDER = { "red", "deep_red", "amber", "lime", "green", "mint", "cyan", "blue", "indigo",
+  "white", "warm_white", "cool_white" }
+L.WHITE_EMITTERS = { white = true, warm_white = true, cool_white = true }
 
 -- Display order for any list of roles (Composer dropdowns, Extras sections).
 L.ROLE_ORDER = {
   "dimmer", "dimmer_fine", "red", "green", "blue", "white", "warm_white", "cool_white", "cct",
   "hue", "hue_fine", "saturation",
-  "amber", "uv", "lime", "cyan", "strobe", "strobe_duration", "zoom", "focus", "iris", "frost",
+  "amber", "uv", "lime", "cyan", "indigo", "deep_red", "mint", "strobe", "strobe_duration", "zoom", "focus", "iris", "frost",
   "prism", "color_wheel", "gobo_wheel", "gobo_rotation", "color_macro", "macro_speed", "program",
   "sound_sens", "movement_macro", "pan", "pan_fine", "tilt", "tilt_fine", "pt_speed", "reset",
   "fixed", "unused",
@@ -98,7 +108,7 @@ end
 local INTENSITY = { "dimmer", "dimmer_fine" }
 local EXTENDED = { "strobe", "strobe_duration", "zoom", "focus", "iris", "frost", "color_macro",
   "macro_speed", "program", "sound_sens" }
-local EXTRA_EMITTERS = { "amber", "uv", "lime", "cyan" }
+local EXTRA_EMITTERS = { "amber", "uv", "lime", "cyan", "indigo", "deep_red", "mint" }
 local COLOR_ROLES = concat(INTENSITY, { "red", "green", "blue", "white", "cct" }, EXTRA_EMITTERS,
   EXTENDED)   -- the movers' color set (unchanged)
 
@@ -131,6 +141,12 @@ L.TYPES = {
   { id = "extended",      label = "Extended Range / High Color Gamut", driver = "light", extended = true,
     roles = concat(INTENSITY, { "hue", "hue_fine", "saturation", "cct" }, EXTENDED),
     default = { "dimmer", "cct", "saturation", "hue" } },
+  -- WE mix every emitter, from the dealer's meter readings of each one (Dave, 2026-12-11). For
+  -- fixtures that expose each LED colour on its own channel (ETC-style direct modes, RGBAL...).
+  { id = "multi",         label = "Multi-Emitter (Measured)", driver = "light", multi = true,
+    roles = concat(INTENSITY, { "red", "green", "blue", "white", "warm_white", "cool_white" },
+      EXTRA_EMITTERS, EXTENDED),
+    default = { "red", "green", "blue", "white", "amber", "lime" } },
   { id = "manual",        label = "Manual Color",          driver = "light", manual = true,
     roles = concat(INTENSITY, { "red", "green", "blue", "white", "warm_white", "cool_white", "cct" },
       EXTRA_EMITTERS, EXTENDED),
@@ -168,6 +184,11 @@ local NEEDS = {
   rgb_tw = function(h) return h.red and h.green and h.blue and ((h.warm_white and h.cool_white) or h.cct) end,
   manual = function(h) return h.dimmer end,
   extended = function(h) return h.dimmer and h.hue and h.saturation end,
+  multi = function(h)
+    local n = 0
+    for role in pairs(L.MIX_EMITTERS) do if h[role] then n = n + 1 end end
+    return n >= 3
+  end,
 }
 
 -- Does a map suit type t: every channel allowed, and the channels the type depends on present?
@@ -639,6 +660,19 @@ function L.compile(def, type_id, opts)
     layout.supports_color = false
     layout.supports_cct = false
   end
+  if t.multi then
+    layout.multi = true
+    layout.mix_roles = {}
+    for _, role in ipairs(L.MIX_ORDER) do
+      if has(role) then layout.mix_roles[#layout.mix_roles + 1] = role end
+    end
+    if #layout.mix_roles < 3 then
+      return nil, "Multi-Emitter needs at least three color emitter channels (UV does not count)"
+    end
+    -- Measured mixing makes any color and any white, so both controls are offered.
+    layout.supports_color = true
+    layout.supports_cct = true
+  end
   if t.extended and not (layout.has_dimmer and has("hue") and has("saturation")) then
     return nil, "Extended Range needs Dimmer (intensity), Hue and Saturation channels"
   end
@@ -647,14 +681,15 @@ function L.compile(def, type_id, opts)
   end
   -- A fixture with only a white emitter and no dimmer still dims: the white channel IS the dimmer.
   layout.controllable = layout.has_dimmer or layout.has_rgb or layout.has_white or layout.has_ww_cw
-    or has("red") or has("green") or has("blue")
+    or has("red") or has("green") or has("blue") or (layout.multi and true or false)
   if t.manual then layout.controllable = layout.has_dimmer end
 
   -- Roles controlled on the Extras tab (dmx_light) or the mover's Extras.
   layout.extras = {}
   for _, ch in ipairs(layout.channels) do
     local g = ch.group
-    if (g == "beam" or g == "effects" or g == "maintenance" or g == "color_extra"
+    if (g == "beam" or g == "effects" or g == "maintenance"
+        or (g == "color_extra" and not (layout.multi and L.MIX_EMITTERS[ch.role]))
         or (layout.manual and g == "color")
         or (g == "position" and ch.role == "pt_speed")) and layout.roles[ch.role] == ch.offset then
       layout.extras[#layout.extras + 1] = ch

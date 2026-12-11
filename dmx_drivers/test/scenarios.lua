@@ -1489,6 +1489,152 @@ do
   no_failures()
 end
 
+---------------------------------------------------------------------------------------------
+T.section("calibration: tunable white, RGBWW, CCT channel, Extended hue wheel, Multi-Emitter")
+do
+  local sim = Sim.new()
+  local node = sim:load("artnet_node", 100, "Stage Node", { ["Node IP Address"] = IP })
+  local function light(id, name, props)
+    local d = sim:load("dmx_light", id, name, props)
+    sim:bind(d, 1, node, 1, true)
+    return d
+  end
+  local tw = light(230, "TW Tape", { ["Fixture Type"] = "Tunable White", ["Channel Map"] = "warm_white,cool_white", ["Start Address"] = "1" })
+  local ww5 = light(231, "RGBWW Tape", { ["Fixture Type"] = "RGBWW", ["Channel Map"] = "red,green,blue,warm_white,cool_white", ["Start Address"] = "11" })
+  local cct = light(232, "CCT Downlight", { ["Fixture Type"] = "Tunable White", ["Channel Map"] = "dimmer,cct", ["Start Address"] = "21" })
+  local ext = light(233, "HSI Wash", { ["Fixture Type"] = "Extended Range / High Color Gamut", ["Channel Map"] = "dimmer,saturation,hue,hue_fine", ["Start Address"] = "31" })
+  local mul = light(234, "RGBAL+W", { ["Fixture Type"] = "Multi-Emitter (Measured)", ["Channel Map"] = "red,green,blue,amber,lime,white,uv", ["Start Address"] = "41" })
+  for _, d in ipairs({ tw, ww5, cct, ext, mul }) do sim:init(d) end
+  sim:init(node); sim:advance(100)
+  local function kxy(k) return C.kelvin_to_xy(k) end
+  local function ct(x, y) return { LIGHT_COLOR_TARGET_X = x, LIGHT_COLOR_TARGET_Y = y, LIGHT_COLOR_TARGET_MODE = 1 } end
+  local function on(d, target)
+    sim:proxy(d, "SET_COLOR_TARGET", target)
+    sim:proxy(d, "SET_LEVEL", { LEVEL = 100 })
+    sim:advance(100)
+  end
+  local function set(d, props) for k, v in pairs(props) do sim:set_property(d, k, v) end end
+
+  -- What each type offers.
+  T.eq({ tw.hidden["Color Calibration"], tw.hidden["White Mode"] }, { false, true }, "tunable white: calibration, no White Mode")
+  set(tw, { ["Color Calibration"] = "Measured Emitters" })
+  T.eq({ tw.hidden["Warm White Emitter Reading"], tw.hidden["Cool White Emitter Reading"], tw.hidden["Red Emitter Reading"] },
+    { false, false, true }, "tunable white asks for warm + cool readings only")
+  T.like(status(tw), "CALIBRATION:.*Warm White Emitter Reading", "missing readings reported")
+  -- Readings: warm 2700K-ish, cool 6500K-ish. CCT Min/Max follow the meter.
+  local WW, CW = "0.4600, 0.4110, 900", "0.3130, 0.3370, 1000"
+  set(tw, { ["Warm White Emitter Reading"] = WW, ["Cool White Emitter Reading"] = CW })
+  T.ok(not status(tw):find("CALIBRATION", 1, true), "readings complete")
+  local kw = C.xy_to_kelvin(0.46, 0.411)
+  T.eq(tw.env.Properties["CCT Min (K)"], tostring(math.floor(kw / 10 + 0.5) * 10), "CCT Min set from the warm reading")
+  local caps = sim:last_notify(tw, "DYNAMIC_CAPABILITIES_CHANGED").params
+  T.eq(tostring(caps.color_correlated_temperature_min), tw.env.Properties["CCT Min (K)"], "and the app's temperature range follows")
+  on(tw, ct(kxy(4000)))
+  local b = sim:slots(1, 2)
+  local em = { warm_white = C.parse_emitter(WW), cool_white = C.parse_emitter(CW) }
+  local px, py = C.predict(em, { warm_white = b[1] / 255, cool_white = b[2] / 255 })
+  T.near(C.xy_to_kelvin(px, py), 4000, 15, "calibrated tunable white: 4000K on the wire is 4000K at the meter " .. T.show(b))
+  T.eq(math.max(b[1], b[2]), 255, "stronger LED at full")
+
+  -- RGBWW: Standard = whites only; RGB White Mixing / All Emitters add RGB and hit the xy exactly.
+  set(ww5, { ["Color Calibration"] = "Measured Emitters", ["Red Emitter Reading"] = "0.695, 0.304, 210",
+    ["Green Emitter Reading"] = "0.170, 0.700, 640", ["Blue Emitter Reading"] = "0.135, 0.055, 95",
+    ["Warm White Emitter Reading"] = WW, ["Cool White Emitter Reading"] = CW })
+  T.ok(not status(ww5):find("CALIBRATION", 1, true), "RGBWW readings complete")
+  local x4, y4 = kxy(4000)
+  on(ww5, ct(x4, y4))
+  local s1 = sim:slots(11, 15)
+  T.ok(s1[1] == 0 and s1[2] == 0 and s1[3] == 0, "RGBWW Standard: whites only " .. T.show(s1))
+  local em5 = { red = C.parse_emitter("0.695,0.304,210"), green = C.parse_emitter("0.170,0.700,640"),
+    blue = C.parse_emitter("0.135,0.055,95"), warm_white = em.warm_white, cool_white = em.cool_white }
+  local function pred5(v) return C.predict(em5, { red = v[1] / 255, green = v[2] / 255, blue = v[3] / 255, warm_white = v[4] / 255, cool_white = v[5] / 255 }) end
+  set(ww5, { ["Tunable White Mode"] = "RGB White Mixing" }); sim:advance(100)
+  local s2 = sim:slots(11, 15)
+  local x2, y2, l2 = pred5(s2)
+  T.ok(math.abs(x2 - x4) < 0.002 and math.abs(y2 - y4) < 0.002, "RGB White Mixing: exactly on the 4000K point " .. T.show(s2))
+  set(ww5, { ["Tunable White Mode"] = "All Emitters (Max Brightness)" }); sim:advance(100)
+  local s3 = sim:slots(11, 15)
+  local x3, y3, l3 = pred5(s3)
+  T.ok(math.abs(x3 - x4) < 0.002 and math.abs(y3 - y4) < 0.002 and l3 >= l2 - 1, "All Emitters: same point, at least as bright " .. T.show(s3))
+
+  -- CCT channel: the readings map Kelvin to the channel value the fixture really needs.
+  T.eq(cct.hidden["Warm White Emitter Reading"], true, "CCT-channel fixture: no emitter readings")
+  set(cct, { ["Color Calibration"] = "Measured Emitters" })
+  T.eq({ cct.hidden["CCT Channel 0 Reading"], cct.hidden["CCT Channel 255 Reading"] }, { false, false }, "CCT channel readings shown")
+  local pts = { [0] = 2650, [64] = 3000, [128] = 3700, [191] = 4800, [255] = 6400 }
+  for v, k in pairs(pts) do
+    local x, y = C.kelvin_to_xy(k)
+    sim:set_property(cct, "CCT Channel " .. v .. " Reading", string.format("%.5f, %.5f", x, y))
+  end
+  T.ok(not status(cct):find("CALIBRATION", 1, true), "CCT readings complete")
+  T.ok(math.abs(tonumber(cct.env.Properties["CCT Min (K)"]) - 2650) <= 30 and math.abs(tonumber(cct.env.Properties["CCT Max (K)"]) - 6400) <= 30,
+    "CCT Min/Max from the CCT readings")
+  on(cct, ct(kxy(3700)))
+  T.ok(math.abs(sim:slots(22, 22)[1] - 128) <= 2, "3700K -> channel ~128, where the fixture measured 3700K (linear would give " ..
+    math.floor((3700 - 2650) / (6400 - 2650) * 255) .. ")")
+  sim:set_property(cct, "Meter Test", "CCT Channel 191")
+  sim:advance(100)
+  T.eq(sim:slots(21, 22), { 255, 191 }, "Meter Test CCT Channel 191: dimmer full, CCT 191")
+  sim:set_property(cct, "Meter Test", "Off")
+
+  -- Extended: a fixture whose hue channel starts 30 deg away from red.
+  set(ext, { ["Color Calibration"] = "Measured Emitters" })
+  T.eq(ext.hidden["Hue 0 Reading"], false, "Extended: hue wheel readings shown")
+  for i = 0, 11 do
+    local ang = math.rad(i * 30 + 30)
+    sim:set_property(ext, "Hue " .. (i * 30) .. " Reading", string.format("%.5f, %.5f", 0.3127 + 0.2 * math.cos(ang), 0.3290 + 0.2 * math.sin(ang)))
+  end
+  sim:set_property(ext, "Hue White Reading", "0.3127, 0.3290")
+  T.ok(not status(ext):find("CALIBRATION", 1, true), "wheel readings complete")
+  -- A colour 50 deg around the white point, 60% out: hue channel 20 deg, saturation 60%.
+  local tx, ty = 0.3127 + 0.12 * math.cos(math.rad(50)), 0.3290 + 0.12 * math.sin(math.rad(50))
+  sim:proxy(ext, "SET_COLOR_TARGET", color(tx, ty)); sim:proxy(ext, "SET_LEVEL", { LEVEL = 100 }); sim:advance(100)
+  local e = sim:slots(31, 34)
+  local hue = (e[3] * 256 + e[4]) / 65535 * 360
+  -- Between readings the wheel's edge is the straight line between them (radius 0.2 cos15/cos5 here).
+  local want_sat = math.floor(255 * 0.12 / (0.2 * math.cos(math.rad(15)) / math.cos(math.rad(5))) + 0.5)
+  T.ok(math.abs(hue - 20) < 0.5 and math.abs(e[2] - want_sat) <= 1, string.format("measured wheel: hue %.1f deg (want 20), sat %d (want %d)", hue, e[2], want_sat))
+  sim:set_property(ext, "Meter Test", "Hue 90")
+  sim:advance(100)
+  local mt = sim:slots(31, 34)
+  T.ok(mt[1] == 255 and mt[2] == 255 and math.abs((mt[3] * 256 + mt[4]) / 65535 * 360 - 90) < 0.1, "Meter Test Hue 90 " .. T.show(mt))
+  sim:set_property(ext, "Meter Test", "Off")
+
+  -- Multi-Emitter: amber and lime are MIXED (not Set Control), UV stays Set Control.
+  local items = mul.env.GetCommandParamList("Set Control", "Control")
+  local has = {}
+  for _, it in ipairs(items) do has[it] = true end
+  T.ok(has["UV"] and not has["Amber"] and not has["Lime"], "Multi-Emitter: UV is a control, amber/lime are mixed")
+  set(mul, { ["Color Calibration"] = "Measured Emitters" })
+  T.eq({ mul.hidden["Amber Emitter Reading"], mul.hidden["Lime Emitter Reading"], mul.hidden["Cyan Emitter Reading"] },
+    { false, false, true }, "readings for the emitters present only")
+  local R = { red = "0.700, 0.299, 180", green = "0.170, 0.720, 520", blue = "0.135, 0.050, 90",
+    amber = "0.575, 0.423, 400", lime = "0.410, 0.560, 900", white = "0.3800, 0.3770, 1100" }
+  local labels = { red = "Red", green = "Green", blue = "Blue", amber = "Amber", lime = "Lime", white = "White" }
+  local emm = {}
+  for role, v in pairs(R) do sim:set_property(mul, labels[role] .. " Emitter Reading", v); emm[role] = C.parse_emitter(v) end
+  T.ok(not status(mul):find("CALIBRATION", 1, true), "multi readings complete")
+  local caps2 = sim:last_notify(mul, "DYNAMIC_CAPABILITIES_CHANGED").params
+  T.ok(caps2.supports_color == true and caps2.supports_color_correlated_temperature == true, "Multi-Emitter: picker and temperature")
+  local function predm()
+    local v = sim:slots(41, 46)
+    local x, y = C.predict(emm, { red = v[1] / 255, green = v[2] / 255, blue = v[3] / 255, amber = v[4] / 255, lime = v[5] / 255, white = v[6] / 255 })
+    return x, y, v
+  end
+  sim:proxy(mul, "SET_COLOR_TARGET", color(0.52, 0.42)); sim:proxy(mul, "SET_LEVEL", { LEVEL = 100 }); sim:advance(100)
+  local mx, my, v = predm()
+  T.ok(math.abs(mx - 0.52) < 0.002 and math.abs(my - 0.42) < 0.002, "Multi-Emitter: a warm amber colour is exact " .. T.show(v))
+  T.ok(v[4] > 0, "and amber is in the mix")
+  sim:set_property(mul, "Meter Test", "Lime Only")
+  sim:advance(100)
+  T.eq(sim:slots(41, 47), { 0, 0, 0, 0, 255, 0, 0 }, "Meter Test Lime Only (UV untouched at its default)")
+  sim:set_property(mul, "Meter Test", "Off")
+  mul.printed = {}
+  sim:action(mul, "SHOW_OUTPUT")
+  T.like(table.concat(mul.printed, "\n"), "Expected at the meter: x 0%.5", "Show Output predicts the multi-emitter mix")
+  no_failures()
+end
+
 T.section("negative controls: the checks above can fail")
 do
   -- If the frame decoder or the slot helper were broken, every "reaches the wire" check would be

@@ -6,7 +6,7 @@
   <model>Adv DMX Light</model>
   <created>2026-09-24</created>
   <modified>2026-09-24</modified>
-  <version>67</version>
+  <version>72</version>
   <small image_source="c4z">www/icons/device_sm.png</small>
   <large image_source="c4z">www/icons/device_lg.png</large>
   <control>lua_gen</control>
@@ -208,10 +208,11 @@
           <item>RGBW</item>
           <item>RGBWW</item>
           <item>Extended Range / High Color Gamut</item>
+          <item>Multi-Emitter (Measured)</item>
           <item>Manual Color</item>
         </items>
         <default>RGBW</default>
-        <tooltip>How the fixture maps onto Control4's lighting controls, the same way Control4's own DMX Light does. RGB and RGBW: color picker only (an RGBW's white is its white LED). Tunable White: temperature only. RGBWW (= RGBTW): color from RGB, temperature from the warm/cool white LEDs. Extended Range / High Color Gamut: the fixture mixes, from hue/saturation/intensity/temperature channels. Manual Color: brightness drives only the Dimmer channel; every color channel is set with Set Control. Changing type keeps the channel map if it still fits, otherwise starts from the type's usual map.</tooltip>
+        <tooltip>How the fixture maps onto Control4's lighting controls, the same way Control4's own DMX Light does. RGB and RGBW: color picker only (an RGBW's white is its white LED). Tunable White: temperature only. RGBWW (= RGBTW): color from RGB, temperature from the warm/cool white LEDs. Extended Range / High Color Gamut: the fixture mixes, from hue/saturation/intensity/temperature channels. Multi-Emitter (Measured): every color LED on its own channel (red, green, blue, amber, lime, cyan, indigo, whites...), mixed by the driver from your meter readings of each one. Manual Color: brightness drives only the Dimmer channel; every color channel is set with Set Control. Changing type keeps the channel map if it still fits, otherwise starts from the type's usual map.</tooltip>
       </property>
       <property>
         <name>Gateway Line</name>
@@ -332,9 +333,10 @@
         <items>
           <item>Standard Tunable White Fixture</item>
           <item>RGB White Mixing</item>
+          <item>All Emitters (Max Brightness)</item>
         </items>
         <default>Standard Tunable White Fixture</default>
-        <tooltip>RGBWW only. Standard (as Control4): color temperature comes from the warm and cool white LEDs alone, colors from RGB alone. RGB White Mixing: the RGB LEDs add the same color temperature on top of the whites (brighter whites; the color is only as accurate as the RGB mix).</tooltip>
+        <tooltip>RGBWW only. Standard (as Control4): color temperature comes from the warm and cool white LEDs alone, colors from RGB alone. RGB White Mixing: the RGB LEDs add the same color temperature on top of the whites (brighter whites; the color is only as accurate as the RGB mix). All Emitters (Max Brightness): every LED is used for whites and pale colors, the brightest mix that hits the color; with Color Calibration off it is the same as RGB White Mixing.</tooltip>
       </property>
       <property>
         <name>Color Space</name>
@@ -385,7 +387,7 @@
           <item>All Emitters (Max Brightness)</item>
         </items>
         <default>White LED Only (as Control4)</default>
-        <tooltip>RGBW only. White LED Only (as Control4): whites come from the white LED; R/G/B are used for color. All Emitters (Max Brightness): whites and pale colors also drive R/G/B, so full white is every channel at 255, the fixture's total RGB+W output. Saturated colors are the same either way. With Color Calibration on, both modes hit the measured color exactly; All Emitters picks the brightest mix that does.</tooltip>
+        <tooltip>RGBW and Multi-Emitter. White LED Only (as Control4): whites come from the white LED; R/G/B are used for color. All Emitters (Max Brightness): whites and pale colors also drive R/G/B, so full white is every channel at 255, the fixture's total RGB+W output. Saturated colors are the same either way. With Color Calibration on, both modes hit the measured color exactly; All Emitters picks the brightest mix that does.</tooltip>
       </property>
       <property>
         <name>Calibration</name>
@@ -400,7 +402,7 @@
           <item>Measured Emitters</item>
         </items>
         <default>Off (as Control4)</default>
-        <tooltip>RGB and RGBW. Off: colors are converted with Control4's standard maths (textbook sRGB LEDs, white LED assumed neutral). Measured Emitters: colors are mixed from YOUR meter readings of this fixture's LEDs, so the color a Color agent preset or the picker asks for (x,y or Kelvin) is the color the fixture actually produces, whatever its white LED's temperature. Use Meter Test to light each LED alone, then enter the readings below.</tooltip>
+        <tooltip>Every type with something to tune (not Single Color or Manual Color). Off: Control4's standard maths (textbook LEDs, a linear CCT channel, a textbook hue wheel). Measured Emitters: the fixture is driven from YOUR meter readings, so the color or Kelvin a Color agent preset, the picker or a scene asks for is what the fixture actually produces. Use Meter Test to set up each reading; only the readings this fixture needs are shown. See Color calibration in the documentation.</tooltip>
       </property>
       <property>
         <name>Red Emitter Reading</name>
@@ -427,18 +429,166 @@
         <tooltip>RGBW only. Meter reading with ONLY the white LED at full (Meter Test: White Only): x, y, lux, e.g. 0.4600, 0.4110, 820 for a 2700K white LED.</tooltip>
       </property>
       <property>
+        <name>Warm White Emitter Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Meter reading with ONLY the warm white LED at full (Meter Test: Warm White Only): x, y, lux. All readings from the same position.</tooltip>
+      </property>
+      <property>
+        <name>Cool White Emitter Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Meter reading with ONLY the cool white LED at full (Meter Test: Cool White Only): x, y, lux. All readings from the same position.</tooltip>
+      </property>
+      <property>
+        <name>Amber Emitter Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Meter reading with ONLY the amber LED at full (Meter Test: Amber Only): x, y, lux. All readings from the same position.</tooltip>
+      </property>
+      <property>
+        <name>Lime Emitter Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Meter reading with ONLY the lime LED at full (Meter Test: Lime Only): x, y, lux. All readings from the same position.</tooltip>
+      </property>
+      <property>
+        <name>Cyan Emitter Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Meter reading with ONLY the cyan LED at full (Meter Test: Cyan Only): x, y, lux. All readings from the same position.</tooltip>
+      </property>
+      <property>
+        <name>Indigo Emitter Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Meter reading with ONLY the indigo LED at full (Meter Test: Indigo Only): x, y, lux. All readings from the same position.</tooltip>
+      </property>
+      <property>
+        <name>Deep Red Emitter Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Meter reading with ONLY the deep red LED at full (Meter Test: Deep Red Only): x, y, lux. All readings from the same position.</tooltip>
+      </property>
+      <property>
+        <name>Mint Emitter Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Meter reading with ONLY the mint LED at full (Meter Test: Mint Only): x, y, lux. All readings from the same position.</tooltip>
+      </property>
+      <property>
+        <name>CCT Channel 0 Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Fixtures with a CCT channel. Meter reading with the CCT channel at 0 (Meter Test: CCT Channel 0): x, y (lux optional). The five readings map the channel to the color temperature the fixture really makes.</tooltip>
+      </property>
+      <property>
+        <name>CCT Channel 64 Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Fixtures with a CCT channel. Meter reading with the CCT channel at 64 (Meter Test: CCT Channel 64): x, y (lux optional). The five readings map the channel to the color temperature the fixture really makes.</tooltip>
+      </property>
+      <property>
+        <name>CCT Channel 128 Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Fixtures with a CCT channel. Meter reading with the CCT channel at 128 (Meter Test: CCT Channel 128): x, y (lux optional). The five readings map the channel to the color temperature the fixture really makes.</tooltip>
+      </property>
+      <property>
+        <name>CCT Channel 191 Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Fixtures with a CCT channel. Meter reading with the CCT channel at 191 (Meter Test: CCT Channel 191): x, y (lux optional). The five readings map the channel to the color temperature the fixture really makes.</tooltip>
+      </property>
+      <property>
+        <name>CCT Channel 255 Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Fixtures with a CCT channel. Meter reading with the CCT channel at 255 (Meter Test: CCT Channel 255): x, y (lux optional). The five readings map the channel to the color temperature the fixture really makes.</tooltip>
+      </property>
+      <property>
+        <name>Hue 0 Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Extended Range. Meter reading at hue 0 degrees, full saturation (Meter Test: Hue 0): x, y (lux optional). The twelve readings map the fixture's own hue wheel.</tooltip>
+      </property>
+      <property>
+        <name>Hue 30 Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Extended Range. Meter reading at hue 30 degrees, full saturation (Meter Test: Hue 30): x, y (lux optional). The twelve readings map the fixture's own hue wheel.</tooltip>
+      </property>
+      <property>
+        <name>Hue 60 Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Extended Range. Meter reading at hue 60 degrees, full saturation (Meter Test: Hue 60): x, y (lux optional). The twelve readings map the fixture's own hue wheel.</tooltip>
+      </property>
+      <property>
+        <name>Hue 90 Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Extended Range. Meter reading at hue 90 degrees, full saturation (Meter Test: Hue 90): x, y (lux optional). The twelve readings map the fixture's own hue wheel.</tooltip>
+      </property>
+      <property>
+        <name>Hue 120 Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Extended Range. Meter reading at hue 120 degrees, full saturation (Meter Test: Hue 120): x, y (lux optional). The twelve readings map the fixture's own hue wheel.</tooltip>
+      </property>
+      <property>
+        <name>Hue 150 Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Extended Range. Meter reading at hue 150 degrees, full saturation (Meter Test: Hue 150): x, y (lux optional). The twelve readings map the fixture's own hue wheel.</tooltip>
+      </property>
+      <property>
+        <name>Hue 180 Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Extended Range. Meter reading at hue 180 degrees, full saturation (Meter Test: Hue 180): x, y (lux optional). The twelve readings map the fixture's own hue wheel.</tooltip>
+      </property>
+      <property>
+        <name>Hue 210 Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Extended Range. Meter reading at hue 210 degrees, full saturation (Meter Test: Hue 210): x, y (lux optional). The twelve readings map the fixture's own hue wheel.</tooltip>
+      </property>
+      <property>
+        <name>Hue 240 Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Extended Range. Meter reading at hue 240 degrees, full saturation (Meter Test: Hue 240): x, y (lux optional). The twelve readings map the fixture's own hue wheel.</tooltip>
+      </property>
+      <property>
+        <name>Hue 270 Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Extended Range. Meter reading at hue 270 degrees, full saturation (Meter Test: Hue 270): x, y (lux optional). The twelve readings map the fixture's own hue wheel.</tooltip>
+      </property>
+      <property>
+        <name>Hue 300 Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Extended Range. Meter reading at hue 300 degrees, full saturation (Meter Test: Hue 300): x, y (lux optional). The twelve readings map the fixture's own hue wheel.</tooltip>
+      </property>
+      <property>
+        <name>Hue 330 Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Extended Range. Meter reading at hue 330 degrees, full saturation (Meter Test: Hue 330): x, y (lux optional). The twelve readings map the fixture's own hue wheel.</tooltip>
+      </property>
+      <property>
+        <name>Hue White Reading</name>
+        <type>STRING</type>
+        <default></default>
+        <tooltip>Extended Range. Meter reading at saturation 0 (Meter Test: Hue White): x, y (lux optional). The fixture's own white, the centre of its hue wheel.</tooltip>
+      </property>
+      <property>
         <name>Meter Test</name>
-        <type>LIST</type>
-        <items>
-          <item>Off</item>
-          <item>Red Only</item>
-          <item>Green Only</item>
-          <item>Blue Only</item>
-          <item>White Only</item>
-          <item>All Emitters Full</item>
-        </items>
+        <type>DYNAMIC_LIST</type>
         <default>Off</default>
-        <tooltip>Drives one LED alone at full (or every LED at full), overriding the light, so it can be metered. Holds until set back to Off; always Off after a reload. Run the Show Output action to see what is being sent.</tooltip>
+        <tooltip>Sets the fixture up for one meter reading, overriding the light: one LED alone at full, every LED at full, the CCT channel at a measuring point, or the hue channel at a wheel position. The list shows only what this fixture needs. Holds until set back to Off; always Off after a reload. Run Show Output to see what is being sent.</tooltip>
       </property>
       <property>
         <name>CCT Min (K)</name>

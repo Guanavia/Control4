@@ -9,6 +9,9 @@ local U = require "util"
 
 local C = {}
 
+-- Emitters that count as "white" for the White LED Only priority (mirrors layouts.WHITE_EMITTERS).
+local L_WHITE = { white = true, warm_white = true, cool_white = true }
+
 C.MODE_FULL = 0
 C.MODE_CCT = 1
 
@@ -249,10 +252,13 @@ end
 ---------------------------------------------------------------------------------------------
 
 -- "x, y, lux" -> { x, y, Y }; nil, reason when unusable.
-function C.parse_emitter(text)
+function C.parse_emitter(text, lux_optional)
   local v = {}
   for n in tostring(text or ""):gmatch("[^,%s]+") do v[#v + 1] = tonumber(n) end
-  if #v ~= 3 or not v[1] or not v[2] or not v[3] then return nil, "needs three numbers: x, y, lux" end
+  if lux_optional and #v == 2 then v[3] = 1 end
+  if #v ~= 3 or not v[1] or not v[2] or not v[3] then
+    return nil, lux_optional and "needs x, y (lux optional)" or "needs three numbers: x, y, lux"
+  end
   if v[1] <= 0 or v[1] >= 1 or v[2] <= 0 or v[2] >= 1 or v[1] + v[2] >= 1 then
     return nil, "x and y must be CIE 1931 chromaticity (between 0 and 1)"
   end
@@ -264,74 +270,334 @@ local function emitter_xyz(e)
   return e.x / e.y * e.Y, e.Y, (1 - e.x - e.y) / e.y * e.Y
 end
 
--- Weights (0..1, brightest = 1) for the measured emitters that reproduce chromaticity x, y.
--- em = { red, green, blue [, white] } (parse_emitter tables). mode:
---   "white_led": as much of the light from the W LED as the colour allows (Control4's intent:
---                a white that matches the W LED IS the W LED alone);
---   "max":       the brightest mix of all emitters that still hits the colour exactly.
--- Colours outside the emitters' gamut are clipped to its edge. Returns r, g, b, w, in_gamut.
-function C.solve_emitters(x, y, em, mode)
-  local R, G, B = { emitter_xyz(em.red) }, { emitter_xyz(em.green) }, { emitter_xyz(em.blue) }
-  local inv = inverse3({ { R[1], G[1], B[1] }, { R[2], G[2], B[2] }, { R[3], G[3], B[3] } })
-  if not inv or not x or not y or y <= 0 then return 0, 0, 0, 0, false end
-  local T = { xyz(x, y) }
-  local function apply(v) -- inv * v
-    return { inv[1][1] * v[1] + inv[1][2] * v[2] + inv[1][3] * v[3],
-             inv[2][1] * v[1] + inv[2][2] * v[2] + inv[2][3] * v[3],
-             inv[3][1] * v[1] + inv[3][2] * v[2] + inv[3][3] * v[3] }
-  end
-  local a = apply(T)                       -- RGB weights with no white
-  local b = em.white and apply({ emitter_xyz(em.white) }) or { 0, 0, 0 }
-  -- RGB weights at white weight t are a - t*b. Feasible t: every weight >= 0.
-  local lo, hi, feasible = 0, em.white and math.huge or 0, true
-  for i = 1, 3 do
-    if b[i] > 1e-12 then hi = math.min(hi, a[i] / b[i])
-    elseif b[i] < -1e-12 then lo = math.max(lo, a[i] / b[i])
-    elseif a[i] < 0 then feasible = false end
-  end
-  local t
-  if not feasible or lo > hi + 1e-12 or hi == math.huge then
-    -- Outside the gamut (or a degenerate white): RGB only, clipped to the gamut edge.
-    t = 0
-  elseif mode == "max" then
-    -- Minimise the largest weight over [lo, hi] (max(...) of linear functions is convex, so the
-    -- optimum is at an end or where two of them cross); the light is then scaled up to full.
-    local f = { function(s) return s end }
-    for i = 1, 3 do f[#f + 1] = function(s) return a[i] - s * b[i] end end
-    local slopes = { { 0, 1 }, { a[1], -b[1] }, { a[2], -b[2] }, { a[3], -b[3] } } -- c + m*s
-    local cand = { lo, hi }
-    for i = 1, 4 do
-      for j = i + 1, 4 do
-        local dm = slopes[i][2] - slopes[j][2]
-        if math.abs(dm) > 1e-12 then cand[#cand + 1] = (slopes[j][1] - slopes[i][1]) / dm end
+---------------------------------------------------------------------------------------------
+-- A small linear-programming solver (two-phase simplex, Bland's rule). The emitter mixes below
+-- are tiny LPs (at most ~12 emitters, a handful of rows), so a dense tableau is plenty.
+-- minimise c.x  subject to  A x = b, x >= 0.  Returns x, value; or nil, "infeasible"/"unbounded".
+---------------------------------------------------------------------------------------------
+local EPS = 1e-10
+
+local function simplex(T, m, rhs, basis, ncols)
+  -- T: (m+1) rows; row m+1 is the objective (reduced costs); columns 1..ncols may enter; `rhs`
+  -- is the right-hand-side column.
+  for _ = 1, 500 do
+    local enter
+    for j = 1, ncols do
+      if T[m + 1][j] < -EPS then enter = j break end            -- Bland: lowest index
+    end
+    if not enter then return true end
+    local leave, best
+    for i = 1, m do
+      if T[i][enter] > EPS then
+        local r = T[i][rhs] / T[i][enter]
+        if not best or r < best - EPS or (math.abs(r - best) <= EPS and basis[i] < basis[leave]) then
+          best, leave = r, i
+        end
       end
     end
-    local best_v
-    for _, s in ipairs(cand) do
-      if s >= lo - 1e-12 and s <= hi + 1e-12 then
-        s = U.clamp(s, lo, hi)
-        local v = 0
-        for _, fn in ipairs(f) do v = math.max(v, fn(s)) end
-        if not best_v or v < best_v - 1e-12 or (math.abs(v - best_v) <= 1e-12 and s > t) then best_v, t = v, s end
+    if not leave then return false, "unbounded" end
+    local piv = T[leave][enter]
+    for j = 1, rhs do T[leave][j] = T[leave][j] / piv end
+    for i = 1, m + 1 do
+      if i ~= leave and math.abs(T[i][enter]) > 0 then
+        local f = T[i][enter]
+        for j = 1, rhs do T[i][j] = T[i][j] - f * T[leave][j] end
       end
     end
-  else
-    t = hi
+    basis[leave] = enter
   end
-  local w = { math.max(a[1] - t * b[1], 0), math.max(a[2] - t * b[2], 0), math.max(a[3] - t * b[3], 0), t }
-  local in_gamut = feasible and a[1] - t * b[1] >= -1e-9 and a[2] - t * b[2] >= -1e-9 and a[3] - t * b[3] >= -1e-9
-  local m = math.max(w[1], w[2], w[3], w[4])
-  if m <= 0 then return 0, 0, 0, 0, in_gamut end
-  return w[1] / m, w[2] / m, w[3] / m, w[4] / m, in_gamut
+  return false, "iterations"
 end
 
--- What the measured emitters produce at the given drive fractions: x, y, lux.
+function C.lp_min(c, A, b)
+  local m, n = #A, math.max(#c, #(A[1] or {}))
+  local T, basis = {}, {}
+  for i = 1, m do
+    local sign = b[i] < 0 and -1 or 1
+    T[i] = {}
+    for j = 1, n do T[i][j] = sign * (A[i][j] or 0) end
+    for k = 1, m do T[i][n + k] = (k == i) and 1 or 0 end
+    T[i][n + m + 1] = sign * b[i]
+    basis[i] = n + i
+  end
+  -- Phase 1: minimise the artificials.
+  local obj = {}
+  for j = 1, n + m + 1 do obj[j] = 0 end
+  for i = 1, m do for j = 1, n + m + 1 do if j <= n or j == n + m + 1 then obj[j] = obj[j] - T[i][j] end end end
+  T[m + 1] = obj
+  local ok = simplex(T, m, n + m + 1, basis, n + m)
+  if not ok or -T[m + 1][n + m + 1] > 1e-8 then return nil, "infeasible" end
+  -- Drive artificials out of the basis where possible; a row that cannot is redundant.
+  for i = 1, m do
+    if basis[i] > n then
+      for j = 1, n do
+        if math.abs(T[i][j]) > EPS then
+          local piv = T[i][j]
+          for k = 1, n + m + 1 do T[i][k] = T[i][k] / piv end
+          for r = 1, m + 1 do
+            if r ~= i and math.abs(T[r][j]) > 0 then
+              local f = T[r][j]
+              for k = 1, n + m + 1 do T[r][k] = T[r][k] - f * T[i][k] end
+            end
+          end
+          basis[i] = j
+          break
+        end
+      end
+    end
+  end
+  -- Phase 2: the real objective, artificial columns frozen out.
+  local cost = {}
+  for j = 1, n + m + 1 do cost[j] = (j <= n) and (c[j] or 0) or 0 end
+  for i = 1, m do
+    local bj = basis[i]
+    if bj <= n and cost[bj] ~= 0 then
+      local f = cost[bj]
+      for j = 1, n + m + 1 do cost[j] = cost[j] - f * T[i][j] end
+    end
+  end
+  for j = n + 1, n + m do cost[j] = 0 end
+  T[m + 1] = cost
+  for i = 1, m do if basis[i] > n then for j = n + 1, n + m do T[i][j] = 0 end end end
+  local ok2, why = simplex(T, m, n + m + 1, basis, n)
+  if not ok2 then return nil, why end
+  local x = {}
+  for j = 1, n do x[j] = 0 end
+  for i = 1, m do if basis[i] <= n then x[basis[i]] = T[i][n + m + 1] end end
+  local v = 0
+  for j = 1, n do v = v + (c[j] or 0) * x[j] end
+  return x, v
+end
+
+-- Mix measured emitters to chromaticity x, y. `list` = { {role=, e={x,y,Y}}, ... }. mode:
+--   "white": as much of the light from the white emitters (white / warm / cool) as the colour
+--            allows, then the brightest such mix (Control4's intent: a white that matches the
+--            white LED IS the white LED alone);
+--   "max":   the brightest mix of every emitter that still hits the colour exactly.
+-- Weights 0..1, brightest = 1. A colour no mix can make is moved to the nearest one it can
+-- (least |dX| + |dZ| at equal luminance). Returns { role = weight }, in_gamut.
+function C.solve_mix(x, y, list, mode)
+  local n = #list
+  local out = {}
+  for _, it in ipairs(list) do out[it.role] = 0 end
+  if n == 0 or not x or not y or y <= 0 then return out, false end
+  local ymax = 0
+  for _, it in ipairs(list) do ymax = math.max(ymax, it.e.Y) end
+  local cols = {}
+  for j, it in ipairs(list) do
+    local X, Y, Z = emitter_xyz(it.e)
+    cols[j] = { X / ymax, Y / ymax, Z / ymax }
+  end
+  local T = { xyz(x, y) }
+  local function colour_rows(target, extra_vars)
+    local A, b = {}, {}
+    for k = 1, 3 do
+      A[k] = {}
+      for j = 1, n do A[k][j] = cols[j][k] end
+      for j = n + 1, n + (extra_vars or 0) do A[k][j] = 0 end
+      b[k] = target[k]
+    end
+    return A, b
+  end
+  local in_gamut = true
+  local probe = C.lp_min({}, colour_rows(T))
+  if not probe then
+    -- Nearest reachable colour: minimise |dX| + |dZ| with luminance held.
+    in_gamut = false
+    local A, b = colour_rows(T, 4)
+    local c = {}
+    for j = 1, n + 4 do c[j] = j > n and 1 or 0 end
+    A[1][n + 1], A[1][n + 2] = 1, -1
+    A[3][n + 3], A[3][n + 4] = 1, -1
+    local w = C.lp_min(c, A, b)
+    if not w then return out, false end
+    local X, Z = 0, 0
+    for j = 1, n do X, Z = X + cols[j][1] * w[j], Z + cols[j][3] * w[j] end
+    T = { X, 1, Z }
+  end
+  local white_floor
+  if mode == "white" then
+    local A, b = colour_rows(T)
+    local c = {}
+    local any = false
+    for j, it in ipairs(list) do
+      c[j] = L_WHITE[it.role] and -cols[j][2] or 0
+      if c[j] ~= 0 then any = true end
+    end
+    if any then
+      local w, v = C.lp_min(c, A, b)
+      if w then white_floor = -v * (1 - 1e-9) end
+    end
+  end
+  -- Brightest: minimise s with every weight <= s (then scale so the largest is 1).
+  -- Columns: w1..wn, s, slack1..slackn [, surplus].
+  local A, b = colour_rows(T, 1 + n + (white_floor and 1 or 0))
+  local nv = 2 * n + 1 + (white_floor and 1 or 0)
+  for j = 1, n do
+    local row = {}
+    for k = 1, nv do row[k] = 0 end
+    row[j], row[n + 1], row[n + 1 + j] = 1, -1, 1
+    A[#A + 1], b[#b + 1] = row, 0
+  end
+  if white_floor then
+    local row = {}
+    for k = 1, nv do row[k] = 0 end
+    for j, it in ipairs(list) do if L_WHITE[it.role] then row[j] = cols[j][2] end end
+    row[nv] = -1
+    A[#A + 1], b[#b + 1] = row, white_floor
+  end
+  local c = {}
+  for k = 1, nv do c[k] = 0 end
+  c[n + 1] = 1
+  local w = C.lp_min(c, A, b)
+  if not w then return out, false end
+  local m = 0
+  for j = 1, n do m = math.max(m, w[j]) end
+  if m <= 0 then return out, in_gamut end
+  for j, it in ipairs(list) do out[it.role] = U.clamp(w[j] / m, 0, 1) end
+  return out, in_gamut
+end
+
+-- RGB / RGBW convenience (build 65's interface): r, g, b, w, in_gamut.
+function C.solve_emitters(x, y, em, mode)
+  local list = {}
+  for _, role in ipairs({ "red", "green", "blue", "white" }) do
+    if em[role] then list[#list + 1] = { role = role, e = em[role] } end
+  end
+  local w, ok = C.solve_mix(x, y, list, mode == "max" and "max" or "white")
+  return w.red or 0, w.green or 0, w.blue or 0, w.white or 0, ok
+end
+
+-- Two white emitters (warm + cool) to an exact colour temperature: the mix's CCT is monotonic
+-- along the line between them, so bisect for it; the stronger LED runs full. Kelvin outside the
+-- pair's range is held at the nearer end. Returns warm, cool (0..1).
+function C.solve_whites(k, warm, cool)
+  local wx, wy, wz = emitter_xyz(warm)
+  local cx, cy, cz = emitter_xyz(cool)
+  local function cct(p)
+    local X, Y, Z = wx * (1 - p) + cx * p, wy * (1 - p) + cy * p, wz * (1 - p) + cz * p
+    local s = X + Y + Z
+    return C.xy_to_kelvin(X / s, Y / s)
+  end
+  local lo, hi = 0, 1
+  local klo, khi = cct(0), cct(1)
+  local p
+  if k <= math.min(klo, khi) then p = klo < khi and 0 or 1
+  elseif k >= math.max(klo, khi) then p = klo < khi and 1 or 0
+  else
+    for _ = 1, 60 do
+      local mid = (lo + hi) / 2
+      if (cct(mid) < k) == (klo < khi) then lo = mid else hi = mid end
+    end
+    p = (lo + hi) / 2
+  end
+  local a, c = 1 - p, p
+  local m = math.max(a, c)
+  return a / m, c / m
+end
+
+-- Duv: distance above (+, greenish) or below (-, magenta) the Planckian locus in CIE 1960 uv
+-- (Ohno 2014 polynomial approximation). What colour meters report beside CCT.
+function C.duv(x, y)
+  local d = -2 * x + 12 * y + 3
+  if d == 0 then return 0 end
+  local u, v = 4 * x / d, 6 * y / d
+  local lfp = math.sqrt((u - 0.292) ^ 2 + (v - 0.24) ^ 2)
+  if lfp == 0 then return 0 end
+  local a = math.acos(U.clamp((u - 0.292) / lfp, -1, 1))
+  local lbb = -0.00616793 * a ^ 6 + 0.0893944 * a ^ 5 - 0.5179722 * a ^ 4 + 1.5317403 * a ^ 3
+    - 2.4243787 * a ^ 2 + 1.925865 * a - 0.471106
+  return lfp - lbb
+end
+
+-- Measured CCT channel: readings of the fixture's colour at several CCT channel values. `tab` =
+-- { {v = 0..1, k = kelvin}, ... } sorted by v. Kelvin -> channel fraction, interpolated in mired
+-- (perceptually even); outside the measured range the nearer end.
+function C.cct_lookup(k, tab)
+  if not tab or #tab < 2 then return nil end
+  local mk = 1e6 / k
+  local best
+  for i = 1, #tab - 1 do
+    local m1, m2 = 1e6 / tab[i].k, 1e6 / tab[i + 1].k
+    if (mk - m1) * (mk - m2) <= 0 and m1 ~= m2 then
+      return tab[i].v + (mk - m1) / (m2 - m1) * (tab[i + 1].v - tab[i].v)
+    end
+  end
+  -- Outside: the end whose Kelvin is nearest.
+  for _, r in ipairs({ tab[1], tab[#tab] }) do
+    if not best or math.abs(1e6 / r.k - mk) < math.abs(1e6 / best.k - mk) then best = r end
+  end
+  return best.v
+end
+
+-- Channel fraction -> Kelvin from the same table (for Show Output).
+function C.cct_from_channel(v, tab)
+  if not tab or #tab < 2 then return nil end
+  for i = 1, #tab - 1 do
+    if v >= tab[i].v and v <= tab[i + 1].v then
+      local f = (v - tab[i].v) / (tab[i + 1].v - tab[i].v)
+      return 1e6 / (1e6 / tab[i].k + f * (1e6 / tab[i + 1].k - 1e6 / tab[i].k))
+    end
+  end
+  return v <= tab[1].v and tab[1].k or tab[#tab].k
+end
+
+-- Measured hue wheel (Extended Range): the fixture's colour at full saturation for hue channel
+-- positions every 30 degrees, plus its white (saturation 0). Target xy -> hue channel (degrees)
+-- and saturation 0..1: the hue is read off where the ray from the white through the target
+-- crosses the measured outline, the saturation is the target's distance along that ray relative
+-- to the outline (assumes the fixture's saturation is linear between its white and the edge).
+-- wheel = { white = {x,y}, points = { {h = deg, x, y}, ... } in hue order }.
+function C.wheel_lookup(x, y, wheel)
+  local W, P = wheel.white, wheel.points
+  local dx, dy = x - W.x, y - W.y
+  local dist = math.sqrt(dx * dx + dy * dy)
+  if dist < 1e-9 then return 0, 0 end
+  for i = 1, #P do
+    local a, b = P[i], P[i % #P + 1]
+    -- Ray W + t*(dx,dy), segment a + u*(b-a).
+    local ex, ey = b.x - a.x, b.y - a.y
+    local den = dx * ey - dy * ex
+    if math.abs(den) > 1e-12 then
+      local t = ((a.x - W.x) * ey - (a.y - W.y) * ex) / den
+      local u = ((a.x - W.x) * dy - (a.y - W.y) * dx) / den
+      if t > 0 and u >= -1e-9 and u <= 1 + 1e-9 then
+        local hb = b.h
+        if hb <= a.h then hb = hb + 360 end
+        return (a.h + U.clamp(u, 0, 1) * (hb - a.h)) % 360, U.clamp(1 / t, 0, 1)
+      end
+    end
+  end
+  return 0, 0
+end
+
+-- Hue channel degrees + saturation -> the xy the measured wheel says the fixture makes.
+function C.wheel_forward(h, sat, wheel)
+  local P, W = wheel.points, wheel.white
+  for i = 1, #P do
+    local a, b = P[i], P[i % #P + 1]
+    local hb = b.h
+    if hb <= a.h then hb = hb + 360 end
+    local hh = h
+    if hh < a.h then hh = hh + 360 end
+    if hh >= a.h and hh <= hb then
+      local u = (hh - a.h) / (hb - a.h)
+      local ex, ey = a.x + u * (b.x - a.x), a.y + u * (b.y - a.y)
+      return W.x + sat * (ex - W.x), W.y + sat * (ey - W.y)
+    end
+  end
+  return W.x, W.y
+end
+
+-- What the measured emitters produce at the given drive fractions: x, y, lux. Either
+-- (em, r, g, b, w) or (em, { role = fraction }).
 function C.predict(em, r, g, b, w)
+  local drive = type(r) == "table" and r or { red = r, green = g, blue = b, white = w }
   local X, Y, Z = 0, 0, 0
-  for _, p in ipairs({ { em.red, r }, { em.green, g }, { em.blue, b }, { em.white, w } }) do
-    if p[1] and (p[2] or 0) > 0 then
-      local ex, ey, ez = emitter_xyz(p[1])
-      X, Y, Z = X + ex * p[2], Y + ey * p[2], Z + ez * p[2]
+  for role, f in pairs(drive) do
+    if em[role] and (f or 0) > 0 then
+      local ex, ey, ez = emitter_xyz(em[role])
+      X, Y, Z = X + ex * f, Y + ey * f, Z + ez * f
     end
   end
   local s = X + Y + Z
@@ -362,8 +628,9 @@ end
 
 -- The core mix. layout: a compiled layout (layouts.lua). state: { level = 0..100, x, y, mode }.
 -- opts: { white_mix = 0..1, gamma = number, rgb_white_mix = bool (default false),
---         white_max = bool (RGBW: white from every emitter), calibration = {red, green, blue
---         [, white]} measured emitters (RGB/RGBW: colour solved from the meter readings),
+--         white_max = bool (RGBW / Multi-Emitter: white from every emitter), tw_max = bool (RGBWW
+--         All Emitters), calibration = { emit = {role = reading}, cct = CCT-channel table,
+--         wheel = hue wheel } (each optional; see C.solve_mix / cct_lookup / wheel_lookup),
 --         space = primaries (Extended), hue_offset = degrees (Extended), cct_in_color = 0..1 }.
 --
 -- 2026-11-18 (Dave): RGB / RGBW / RGBWW behave as Control4's own DMX Light. Tunable white pairs
@@ -395,16 +662,36 @@ function C.mix(layout, state, opts)
     end
   end
 
-  local kelvin = U.clamp(C.c4_xy_to_cct(x, y), layout.cct_min, layout.cct_max)
+  local cal = opts.calibration
+  local emit = cal and cal.emit
+  local kelvin_raw = C.c4_xy_to_cct(x, y)
+  local kelvin = U.clamp(kelvin_raw, layout.cct_min, layout.cct_max)
+  local function cct_frac(k)
+    if cal and cal.cct then return U.clamp(C.cct_lookup(kelvin_raw, cal.cct), 0, 1) end
+    return (k - layout.cct_min) / (layout.cct_max - layout.cct_min)
+  end
 
   if layout.type == "dimmer" then
     -- nothing to mix
+  elseif layout.multi and emit then
+    -- Multi-Emitter (Measured): every colour LED mixed from its meter reading, to the exact xy
+    -- asked for (colour or white).
+    local list = {}
+    for _, role in ipairs(layout.mix_roles) do list[#list + 1] = { role = role, e = emit[role] } end
+    local w = C.solve_mix(x, y, list, opts.white_max and "max" or "white")
+    for role, v in pairs(w) do e[role] = v end
   elseif layout.extended then
     -- The fixture mixes. Colour: hue + saturation in the chosen space, CCT channel at its
     -- colour-mode value. CCT request: saturation 0 and the CCT channel carries the temperature.
     if mode == C.MODE_CCT and layout.has_cct then
       out.saturation = 0
-      cct_fraction = (kelvin - layout.cct_min) / (layout.cct_max - layout.cct_min)
+      cct_fraction = cct_frac(kelvin)
+    elseif cal and cal.wheel then
+      -- Measured hue wheel: the fixture's own hue/saturation response, from meter readings.
+      local h, sat = C.wheel_lookup(x, y, cal.wheel)
+      out.hue = h / 360
+      out.saturation = sat
+      cct_fraction = U.clamp(tonumber(opts.cct_in_color) or 1, 0, 1)
     else
       local h, sat
       if opts.space == nil or opts.space == C.SPACES.srgb then
@@ -422,9 +709,21 @@ function C.mix(layout, state, opts)
     -- CCT request, or a white-only fixture handed a full-color point: both resolve to a Kelvin
     -- value on this fixture's range.
     if layout.has_cct then
-      cct_fraction = (kelvin - layout.cct_min) / (layout.cct_max - layout.cct_min)
+      cct_fraction = cct_frac(kelvin)
     end
-    if layout.has_ww_cw then
+    if layout.has_ww_cw and not layout.has_cct and emit and emit.warm_white and emit.cool_white then
+      -- Measured whites (and, when chosen, RGB): the exact colour temperature asked for.
+      if layout.has_rgb and rgb_white and emit.red and emit.green and emit.blue then
+        local list = {}
+        for _, role in ipairs({ "red", "green", "blue", "white", "warm_white", "cool_white" }) do
+          if layout.roles[role] and emit[role] then list[#list + 1] = { role = role, e = emit[role] } end
+        end
+        local w = C.solve_mix(x, y, list, opts.tw_max and "max" or "white")
+        for role, v in pairs(w) do e[role] = v end
+      else
+        e.warm_white, e.cool_white = C.solve_whites(kelvin_raw, emit.warm_white, emit.cool_white)
+      end
+    elseif layout.has_ww_cw then
       -- Mix by mired between the fixture's warm and cool ends. Constant-sum, so the light does
       -- not get brighter in the middle of the range; brightness stays with the dimmer path.
       -- Control4's ColorCCTtoMaxChannels (linear in Kelvin, nearer white at full).
@@ -448,17 +747,24 @@ function C.mix(layout, state, opts)
   else
     -- Control4 re-derives a temperature request from the Kelvin value (clamped to CCT Min/Max).
     -- Measured calibration keeps the exact xy asked for instead: hitting it is the whole point.
-    if mode == C.MODE_CCT and not (opts.calibration and layout.has_rgb) then x, y = C.c4_cct_to_xy(kelvin) end
+    if mode == C.MODE_CCT and not (emit and layout.has_rgb) then x, y = C.c4_cct_to_xy(kelvin) end
     local r, g, b = C.c4_xy_to_rgb(x, y)
     r, g, b = r / 255, g / 255, b / 255
     if layout.has_rgb then
-      local cal = opts.calibration
-      if cal and (cal.white or not layout.has_white) then
-        -- Measured emitters (opt-in): the colour is solved from the meter readings.
-        local w
-        r, g, b, w = C.solve_emitters(x, y, layout.has_white and cal or
-          { red = cal.red, green = cal.green, blue = cal.blue }, opts.white_max and "max" or "white_led")
-        if layout.has_white then e.white = w end
+      if emit and emit.red and emit.green and emit.blue and (emit.white or not layout.has_white) then
+        -- Measured emitters (opt-in): the colour is solved from the meter readings. RGBWW's All
+        -- Emitters lets its whites join pale colours too.
+        local list = {}
+        for _, role in ipairs({ "red", "green", "blue", "white" }) do
+          if layout.roles[role] then list[#list + 1] = { role = role, e = emit[role] } end
+        end
+        if opts.tw_max and layout.has_ww_cw and emit.warm_white and emit.cool_white then
+          list[#list + 1] = { role = "warm_white", e = emit.warm_white }
+          list[#list + 1] = { role = "cool_white", e = emit.cool_white }
+        end
+        local w = C.solve_mix(x, y, list, (opts.white_max or opts.tw_max) and "max" or "white")
+        r, g, b = w.red, w.green, w.blue
+        for role, v in pairs(w) do e[role] = v end
       elseif layout.has_white then
         -- Control4's RGBW (ColorXYtoRGBW): white from the W LED, by saturation. White Mode
         -- "All Emitters" (opt-in) drives that white on R/G/B as well.

@@ -98,14 +98,15 @@ th { background: #f2f2f2; } code { background: #f4f4f4; padding: 0 3px; } .warn 
 <tr><td>Single Color (On/Off)</td><td>On/off only. Any level outputs full; nothing fades.</td><td>Dimmer, Dimmer Fine</td></tr>
 <tr><td>Single Color Dimmable</td><td>Brightness</td><td>Dimmer, Dimmer Fine</td></tr>
 <tr><td>Tunable White</td><td>Brightness, color temperature</td><td>Dimmer, Dimmer Fine, Warm White, Cool White, CCT</td></tr>
-<tr><td>RGB</td><td>Brightness, color picker. No temperature slider (as Control4).</td><td>Dimmer, Dimmer Fine, Red, Green, Blue, Amber, UV, Lime, Cyan</td></tr>
+<tr><td>RGB</td><td>Brightness, color picker. No temperature slider (as Control4).</td><td>Dimmer, Dimmer Fine, Red, Green, Blue, Amber, UV, Lime, Cyan, Indigo / Royal Blue, Deep Red, Mint</td></tr>
 <tr><td>RGBW</td><td>Brightness, color picker. No temperature slider: <b>white on the picker is the white LED alone</b>, and pale colours add it to R/G/B (as Control4).</td><td>as RGB, plus White</td></tr>
 <tr><td>RGBWW</td><td>Brightness, color picker (from R/G/B), color temperature (from the warm/cool white LEDs). Same as RGBTW: Control4 calls it RGBTW, most manufacturers RGBWW. See Tunable White Mode.</td><td>as RGB, plus Warm White, Cool White, White, CCT</td></tr>
 <tr><td>Extended Range / High Color Gamut</td><td>Brightness, color picker, color temperature (when there is a CCT channel). <b>The fixture does the mixing</b> from its own hue/saturation/intensity/temperature (HSIC) channels. See Extended Range fixtures.</td><td>Dimmer (intensity), Dimmer Fine, Hue, Hue Fine, Saturation, CCT, and the extended functions</td></tr>
+<tr><td>Multi-Emitter (Measured)</td><td>Brightness, color picker, color temperature. <b>The driver mixes every color LED</b> (red, green, blue, amber, lime, cyan, indigo/royal blue, deep red, mint, white, warm white, cool white) from your meter readings of each one, so any color or white inside what the LEDs can make comes out exactly. For fixtures that give each LED color its own channel (direct / "RGBAL" / 7-color modes). <b>Needs Color Calibration</b>: until every reading is entered it falls back to Control4's maths on its red/green/blue/white and leaves the other LEDs off. At least three color LEDs.</td><td>Dimmer, Dimmer Fine, every color LED above, UV (a Set Control channel: not visible light), and the extended functions</td></tr>
 <tr><td>Manual Color</td><td>Brightness drives the <b>Dimmer channel only</b>. No color picker: every color channel is set with Set Control. For fixtures whose color space does not fit Control4's model (e.g. high-end multi-emitter fixtures). Needs a Dimmer channel.</td><td>Dimmer, Dimmer Fine, Red, Green, Blue, White, Warm White, Cool White, CCT, Amber, UV, Lime, Cyan</td></tr>
 </table>
 <p>On a pixel fixture the type describes one pixel, and the channels it needs (for RGBW: red, green, blue and white) may be emitter channels, Other Channels, or both.</p>
-<p>Every type can also use the extended functions, driven by <b>Set Control</b>: Strobe/Shutter, Strobe Duration, Zoom, Focus, Iris, Frost, Color Macro, Macro Speed, Program/Auto, Sound Sensitivity. Amber, UV, Lime and Cyan are Set Control channels on the RGB types too. Every type can use <b>Fixed Value</b> (always outputs its Default) and <b>Unused</b>.</p>
+<p>Every type can also use the extended functions, driven by <b>Set Control</b>: Strobe/Shutter, Strobe Duration, Zoom, Focus, Iris, Frost, Color Macro, Macro Speed, Program/Auto, Sound Sensitivity. Amber, UV, Lime, Cyan, Indigo, Deep Red and Mint are Set Control channels on the RGB types (Multi-Emitter mixes them instead). Every type can use <b>Fixed Value</b> (always outputs its Default) and <b>Unused</b>.</p>
 <p>Changing Fixture Type keeps the channels if they still suit the new type, otherwise it starts from the new type's usual channels. On a pixel fixture the pixel count is kept, the pixel group becomes the new type's usual channels, and the master channels the new type still allows are kept.</p>
 
 <h3>Channel Map text</h3>
@@ -121,21 +122,33 @@ th { background: #f2f2f2; } code { background: #f4f4f4; padding: 0 3px; } .warn 
 <li>Color temperature is offered only where the fixture can make it natively: a CCT channel or warm + cool white LEDs, as in Control4's own DMX Light. A warm/cool pair runs its stronger LED at full.</li>
 <li><b>Tunable White Mode</b> (RGBWW only): <i>Standard Tunable White Fixture</i> (default, as Control4) makes temperature from the white LEDs alone and colours from RGB alone. <i>RGB White Mixing</i> adds R/G/B at the same temperature on top of the whites: brighter, but the white is only as accurate as the RGB mix.</li>
 <li><b>White Mode</b> (RGBW only): <i>White LED Only (as Control4)</i> (default) makes white from the white LED and colors from RGB. <i>All Emitters (Max Brightness)</i> also drives R/G/B for whites and pale colors, so full white is all four channels at 255: the fixture's total RGB+W output. Saturated colors are identical in both modes. Use it for maximum output, or to check a manufacturer's "total RGB+W" brightness figure.</li>
-<li>Amber, UV, Lime and Cyan have no place in the color picker. Drive them with Set Control.</li>
+<li>Amber, Lime, Cyan, Indigo, Deep Red and Mint join the color picker only on the <b>Multi-Emitter (Measured)</b> type; on the other types, and UV always, drive them with Set Control.</li>
 <li>On a pixel fixture every pixel gets exactly the color and level a single fixture would; a master dimmer, when there is one, carries the brightness.</li>
 <li>All fades run on the Art-Net Node, so scenes across many fixtures, and every pixel of one fixture, stay in step.</li>
 </ul>
 
-<h2 id="calibration">Color calibration (RGB and RGBW)</h2>
-<p>By default colors are converted with Control4's standard maths, which assumes textbook LEDs and a neutral white LED. Real fixtures differ, and RGBW white LEDs come in many temperatures (2700K, 3000K, 4000K...). <b>Color Calibration: Measured Emitters</b> mixes every color from meter readings of THIS fixture's LEDs, so the color a <b>Color agent</b> preset, the color picker or a scene asks for (x,y or Kelvin) is the color the fixture actually produces. Presets defined in the Color agent then mean the same thing on every calibrated fixture, and capturing a light's current color into a preset records a color the fixture really makes.</p>
-<p>You need a meter that reads CIE 1931 <b>x, y</b> and <b>lux</b> (Litt Duo, Sekonic C-800 / C-7000 and similar).</p>
+<h2 id="calibration">Color calibration</h2>
+<p>By default the driver uses Control4's standard maths: textbook LEDs, a white LED assumed neutral, a CCT channel assumed linear, a textbook hue wheel. Real fixtures differ, and the same product ships with different white LEDs (2700K, 3000K, 4000K...). <b>Color Calibration: Measured Emitters</b> drives the fixture from meter readings of THIS fixture, so the color or Kelvin a <b>Color agent</b> preset, the color picker or a scene asks for is what the fixture actually produces. Presets defined in the Color agent then mean the same thing on every calibrated fixture, and capturing a light's current color into a preset records a color the fixture really makes.</p>
+<p>You need a meter that reads CIE 1931 <b>x, y</b> and <b>lux</b> (Litt Duo, Sekonic C-800 / C-7000 and similar). Each reading is typed as <code>x, y, lux</code>, e.g. <code>0.6950, 0.3040, 210</code>.</p>
+<h3>What gets measured, by fixture type</h3>
+<table>
+<tr><th>Fixture Type</th><th>Readings</th><th>What calibration gives</th></tr>
+<tr><td>Single Color, Manual Color</td><td>none</td><td>Nothing to tune: a single-color LED's color is fixed.</td></tr>
+<tr><td>Tunable White (warm + cool LEDs)</td><td>Warm White, Cool White: each LED alone at full</td><td>Exact Kelvin. <b>CCT Min/Max are set from the readings</b>, so the app's temperature range is the fixture's real one.</td></tr>
+<tr><td>Tunable White / any type with a CCT channel</td><td>CCT Channel 0, 64, 128, 191, 255: the fixture's color with the CCT channel at each value (lux optional)</td><td>The channel value that really gives each Kelvin, instead of assuming the fixture is linear. CCT Min/Max set from the readings.</td></tr>
+<tr><td>RGB, RGBW</td><td>Red, Green, Blue (and White): each LED alone at full</td><td>Exact color and white, whatever the white LED's temperature. White Mode decides how bright.</td></tr>
+<tr><td>RGBWW</td><td>Red, Green, Blue, Warm White, Cool White</td><td>Exact color and Kelvin. Tunable White Mode: <i>Standard</i> whites only (as Control4), <i>RGB White Mixing</i> whites plus the least RGB to land exactly, <i>All Emitters</i> the brightest mix of all five.</td></tr>
+<tr><td>Extended Range</td><td>Hue 0, 30, ... 330 at full saturation, and Hue White (saturation 0), lux optional: 13 readings</td><td>The fixture's own hue wheel: the hue and saturation that really give each color. Replaces Color Space, Custom Primaries and Hue Offset while on.</td></tr>
+<tr><td>Multi-Emitter (Measured)</td><td>Every color LED present, each alone at full</td><td>Any color or white the LEDs can make, exactly. White Mode decides how bright.</td></tr>
+</table>
+<p>Only the readings the fixture needs are shown, and <b>Meter Test</b> lists only the setups they need.</p>
 <h3>Procedure</h3>
 <ol>
-<li>Set <b>Color Calibration</b> to <i>Measured Emitters</i>. The four reading properties appear (three on an RGB fixture).</li>
-<li>Set <b>Meter Test</b> to <i>Red Only</i>: the red LED goes to full and everything else off (a Dimmer channel, if any, goes to full). Meter it and type the reading into <b>Red Emitter Reading</b> as <code>x, y, lux</code>, e.g. <code>0.6950, 0.3040, 210</code>.</li>
-<li>Repeat for <i>Green Only</i>, <i>Blue Only</i> and <i>White Only</i>.</li>
-<li>Set <b>Meter Test</b> back to <i>Off</i>. Status shows a <b>CALIBRATION</b> line until all readings are valid; until then the fixture keeps Control4's standard maths.</li>
-<li>Check it: pick a color or a Color agent preset, run the <b>Show Output</b> action, and compare its "Expected at the meter" line with the meter.</li>
+<li>Set <b>Color Calibration</b> to <i>Measured Emitters</i>.</li>
+<li>Choose a <b>Meter Test</b> setup (e.g. <i>Red Only</i>, <i>CCT Channel 128</i>, <i>Hue 90</i>). It overrides the light: one LED alone at full, or the CCT or hue channel at that point with everything else as needed (a Dimmer channel goes to full).</li>
+<li>Meter it and type the reading into the matching property (<b>Red Emitter Reading</b>, <b>CCT Channel 128 Reading</b>, <b>Hue 90 Reading</b>...).</li>
+<li>Repeat for every reading shown, then set <b>Meter Test</b> back to <i>Off</i>. Status shows a <b>CALIBRATION</b> line naming any missing or unusable reading; until they are all valid the fixture keeps Control4's standard maths.</li>
+<li>Check it: pick a color or a Color agent preset, run <b>Show Output</b>, and compare its "Expected at the meter" line (x, y, Kelvin, Duv, lux) with the meter.</li>
 </ol>
 <h3>Meter position and distance</h3>
 <ul>
@@ -147,11 +160,13 @@ th { background: #f2f2f2; } code { background: #f4f4f4; padding: 0 3px; } .warn 
 </ul>
 <h3>With calibration on</h3>
 <ul>
-<li><b>White Mode</b> still applies: <i>White LED Only</i> uses as much of the white LED as the requested color allows (a white matching the white LED is the white LED alone; other whites add the least R/G/B needed to correct it). <i>All Emitters</i> picks the brightest mix of all four LEDs that still hits the color exactly. Hitting an exact white usually means one LED is held back, so it is not always all four at 255; with calibration Off, All Emitters is.</li>
-<li>Kelvin (temperature) presets are met at their exact color, not limited to CCT Min/Max.</li>
+<li><b>White Mode</b> (RGBW, Multi-Emitter): <i>White LED Only</i> uses as much of the white LEDs as the requested color allows (a white matching a white LED is that LED alone; other whites add the least color needed to correct it). <i>All Emitters</i> picks the brightest mix of every LED that still hits the color exactly. Hitting an exact white usually holds one LED back, so it is not always every channel at 255; with calibration Off, All Emitters is.</li>
+<li>Kelvin (temperature) presets are met at their exact color.</li>
 <li>White Mix is not used: the readings decide how much white goes into each color.</li>
-<li>A color outside what the LEDs can make (for example a very saturated cyan) is clipped to the nearest color they can make. The light still reports the requested color to Control4.</li>
-<li>The calibration assumes the fixture's light output is proportional to its DMX value, as it is on most LED fixtures. If a measured color is off at low levels but right at full, the fixture applies its own dimming curve.</li>
+<li>A color outside what the LEDs can make (for example a very saturated cyan on a fixture with no cyan LED) is moved to the nearest color they can make. The light still reports the requested color to Control4.</li>
+<li>Warm + cool white alone can only make whites along the line between them: a Kelvin outside that pair is held at the nearer LED, and a white off that line is matched in Kelvin, not in tint. Show Output's Duv shows how far the result sits from true white.</li>
+<li>The hue wheel assumes saturation is even between the fixture's white and each hue edge, and the edge between two readings is straight.</li>
+<li>Emitter calibration assumes light output is proportional to the DMX value, as it is on most LED fixtures. If a measured color is off at low levels but right at full, the fixture applies its own dimming curve.</li>
 </ul>
 
 <h2>Extended Range fixtures (wide gamut, 7-8 emitters)</h2>
@@ -188,17 +203,43 @@ th { background: #f2f2f2; } code { background: #f4f4f4; padding: 0 3px; } .warn 
 <tr><th colspan="2">Output (Composer section)</th></tr>
 <tr><td>Default Fade (ms)</td><td>Fade used by the Set Control programming command.</td></tr>
 <tr><td>Dimming Curve</td><td>Auto (default) is linear, exactly as Control4's own DMX Light: 50% brightness is half output. 1.8, 2.2 and 2.6 are optional curves for finer low-level control, at the cost of output below full.</td></tr>
-<tr><td>Tunable White Mode</td><td>RGBWW only. Standard Tunable White Fixture (default, as Control4) or RGB White Mixing (see Brightness and color).</td></tr>
+<tr><td>Tunable White Mode</td><td>RGBWW only. Standard Tunable White Fixture (default, as Control4), RGB White Mixing, or All Emitters (Max Brightness): every LED for whites and pale colors (the same as RGB White Mixing with calibration off). See Brightness and color.</td></tr>
 <tr><td>Color Space / Custom Primaries</td><td>Extended Range only. sRGB (Control4 standard), Rec. 2020 (wide gamut) or Custom with the fixture's primaries as rx,ry,gx,gy,bx,by. A bad Custom entry is explained in Status and sRGB is used until it is fixed.</td></tr>
 <tr><td>Hue Offset (deg)</td><td>Extended Range only. Rotates the hue sent to the fixture, -180 to 180.</td></tr>
 <tr><td>CCT In Color Mode</td><td>Extended Range only, with a CCT channel. CCT channel value while a color is selected (default 255).</td></tr>
-<tr><td>White Mode</td><td>RGBW only. White LED Only (as Control4), the default, or All Emitters (Max Brightness). See Brightness and color.</td></tr>
-<tr><td>Color Calibration</td><td>RGB and RGBW. Off (as Control4) or Measured Emitters. See Color calibration.</td></tr>
+<tr><td>White Mode</td><td>RGBW and Multi-Emitter. White LED Only (as Control4), the default, or All Emitters (Max Brightness). See Brightness and color.</td></tr>
+<tr><td>Color Calibration</td><td>Off (as Control4) or Measured Emitters, on every type with something to tune. See Color calibration.</td></tr>
 <tr><td>Red Emitter Reading</td><td>Meter reading of the red LED alone at full (Meter Test: Red Only), as <code>x, y, lux</code>. Take all readings from the same position (see Color calibration). Shown when Color Calibration is Measured Emitters.</td></tr>
 <tr><td>Green Emitter Reading</td><td>As Red, for the green LED.</td></tr>
 <tr><td>Blue Emitter Reading</td><td>As Red, for the blue LED.</td></tr>
-<tr><td>White Emitter Reading</td><td>As Red, for the white LED. RGBW only.</td></tr>
-<tr><td>Meter Test</td><td>Off, Red Only, Green Only, Blue Only, White Only or All Emitters Full: drives that LED alone at full (overriding the light) for metering. Holds until Off; always Off after a reload; Status flags it while active.</td></tr>
+<tr><td>White Emitter Reading</td><td>As Red, for the white LED.</td></tr>
+<tr><td>Warm White Emitter Reading</td><td>As Red, for the warm white LED (Tunable White, RGBWW, Multi-Emitter).</td></tr>
+<tr><td>Cool White Emitter Reading</td><td>As Red, for the cool white LED.</td></tr>
+<tr><td>Amber Emitter Reading</td><td>As Red, for the amber LED (Multi-Emitter).</td></tr>
+<tr><td>Lime Emitter Reading</td><td>As Red, for the lime LED (Multi-Emitter).</td></tr>
+<tr><td>Cyan Emitter Reading</td><td>As Red, for the cyan LED (Multi-Emitter).</td></tr>
+<tr><td>Indigo Emitter Reading</td><td>As Red, for the indigo / royal blue LED (Multi-Emitter).</td></tr>
+<tr><td>Deep Red Emitter Reading</td><td>As Red, for the deep red LED (Multi-Emitter).</td></tr>
+<tr><td>Mint Emitter Reading</td><td>As Red, for the mint LED (Multi-Emitter).</td></tr>
+<tr><td>CCT Channel 0 Reading</td><td>Fixtures with a CCT channel: the fixture's color with the CCT channel at 0 (Meter Test: CCT Channel 0), as <code>x, y</code> (lux optional).</td></tr>
+<tr><td>CCT Channel 64 Reading</td><td>As CCT Channel 0, at 64.</td></tr>
+<tr><td>CCT Channel 128 Reading</td><td>As CCT Channel 0, at 128.</td></tr>
+<tr><td>CCT Channel 191 Reading</td><td>As CCT Channel 0, at 191.</td></tr>
+<tr><td>CCT Channel 255 Reading</td><td>As CCT Channel 0, at 255.</td></tr>
+<tr><td>Hue 0 Reading</td><td>Extended Range: the fixture's color at hue 0 degrees, full saturation (Meter Test: Hue 0), as <code>x, y</code> (lux optional).</td></tr>
+<tr><td>Hue 30 Reading</td><td>As Hue 0, at 30 degrees.</td></tr>
+<tr><td>Hue 60 Reading</td><td>As Hue 0, at 60 degrees.</td></tr>
+<tr><td>Hue 90 Reading</td><td>As Hue 0, at 90 degrees.</td></tr>
+<tr><td>Hue 120 Reading</td><td>As Hue 0, at 120 degrees.</td></tr>
+<tr><td>Hue 150 Reading</td><td>As Hue 0, at 150 degrees.</td></tr>
+<tr><td>Hue 180 Reading</td><td>As Hue 0, at 180 degrees.</td></tr>
+<tr><td>Hue 210 Reading</td><td>As Hue 0, at 210 degrees.</td></tr>
+<tr><td>Hue 240 Reading</td><td>As Hue 0, at 240 degrees.</td></tr>
+<tr><td>Hue 270 Reading</td><td>As Hue 0, at 270 degrees.</td></tr>
+<tr><td>Hue 300 Reading</td><td>As Hue 0, at 300 degrees.</td></tr>
+<tr><td>Hue 330 Reading</td><td>As Hue 0, at 330 degrees.</td></tr>
+<tr><td>Hue White Reading</td><td>Extended Range: the fixture's color at saturation 0 (Meter Test: Hue White), the centre of its hue wheel.</td></tr>
+<tr><td>Meter Test</td><td>Sets the fixture up for one reading, overriding the light: an LED alone at full, All Emitters Full, a CCT Channel point or a Hue wheel point. Lists only what this fixture needs. Holds until Off; always Off after a reload; Status flags it while active.</td></tr>
 <tr><td>White Mix (%)</td><td>How much of the common R/G/B part moves to the White channel. 100 = maximum white use; 0 = never use White for colors. Shown when the fixture has RGB and White.</td></tr>
 <tr><td>CCT Min (K) / CCT Max (K)</td><td>The fixture's color-temperature range, for fixtures with a CCT channel or Warm/Cool White. Also the range offered in Navigator.</td></tr>
 <tr><th colspan="2">Diagnostics (Composer section)</th></tr>

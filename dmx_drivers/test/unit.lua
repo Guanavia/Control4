@@ -111,7 +111,7 @@ do
   local dim = lay("dimmer", "dimmer")
   T.ok(not dim.supports_color and not dim.supports_cct, "dimmer type has no color")
   T.eq(L.types_for_driver("mover")[1].id, "mover_wash", "mover types filtered")
-  T.eq(#L.types_for_driver("light"), 8, "light types")
+  T.eq(#L.types_for_driver("light"), 9, "light types")
   -- Type fit: what keeps a map across a type change.
   T.ok(L.map_fits(L.type_by_id("rgbw"), L.parse_map("dimmer,red,green,blue,white,strobe")), "RGBW map fits RGBW")
   T.ok(not L.map_fits(L.type_by_id("rgb_tw"), L.parse_map("warm_white,cool_white")), "white-only map does not fit RGB + TW")
@@ -504,15 +504,188 @@ do
   T.ok(not ok, "outside the gamut is reported")
   -- Through mix(): RGB-only calibration, and a temperature request keeps its exact xy.
   local rgb = lay("red,green,blue", "rgb")
-  local m = C.mix(rgb, { level = 100, x = D65[1], y = D65[2], mode = C.MODE_FULL }, { calibration = alcon })
+  local m = C.mix(rgb, { level = 100, x = D65[1], y = D65[2], mode = C.MODE_FULL }, { calibration = { emit = alcon } })
   local px, py = C.predict(alcon, m.red, m.green, m.blue, 0)
   T.ok(math.abs(px - D65[1]) < 1e-6 and math.abs(py - D65[2]) < 1e-6, "RGB calibrated: D65 lands on D65")
   local kx, ky = C.kelvin_to_xy(2200)
-  local mc = C.mix(rgbw, { level = 100, x = kx, y = ky, mode = C.MODE_CCT }, { calibration = alcon })
+  local mc = C.mix(rgbw, { level = 100, x = kx, y = ky, mode = C.MODE_CCT }, { calibration = { emit = alcon } })
   px, py = C.predict(alcon, mc.red, mc.green, mc.blue, mc.white)
   T.ok(math.abs(px - kx) < 1e-6, "calibrated 2200K preset lands on 2200K (not clamped to CCT Min)")
-  local half = C.mix(rgbw, { level = 50, x = D65[1], y = D65[2], mode = C.MODE_FULL }, { calibration = alcon, white_max = true })
+  local half = C.mix(rgbw, { level = 50, x = D65[1], y = D65[2], mode = C.MODE_FULL }, { calibration = { emit = alcon }, white_max = true })
   T.near(math.max(half.red, half.green, half.blue, half.white), 0.5, 1e-9, "calibrated output still dims")
+end
+
+---------------------------------------------------------------------------------------------
+T.section("general emitter solver reproduces build 65's RGBW solver")
+do
+  -- Build 65's closed-form RGBW solver, kept verbatim as the reference.
+  local function ref_xyz(e) return e.x / e.y * e.Y, e.Y, (1 - e.x - e.y) / e.y * e.Y end
+  local function ref_xy(x, y) return x / y, 1, (1 - x - y) / y end
+  local function ref_inverse3(m)
+    local a, b, c = m[1][1], m[1][2], m[1][3]
+    local d, e, f = m[2][1], m[2][2], m[2][3]
+    local g, h, i = m[3][1], m[3][2], m[3][3]
+    local A, B, Cc = e * i - f * h, -(d * i - f * g), d * h - e * g
+    local det = a * A + b * B + c * Cc
+    if math.abs(det) < 1e-12 then return nil end
+    return {
+      { A / det, -(b * i - c * h) / det, (b * f - c * e) / det },
+      { B / det, (a * i - c * g) / det, -(a * f - c * d) / det },
+      { Cc / det, -(a * h - b * g) / det, (a * e - b * d) / det },
+    }
+  end
+local function ref_solve(x, y, em, mode)
+  local R, G, B = { ref_xyz(em.red) }, { ref_xyz(em.green) }, { ref_xyz(em.blue) }
+  local inv = ref_inverse3({ { R[1], G[1], B[1] }, { R[2], G[2], B[2] }, { R[3], G[3], B[3] } })
+  if not inv or not x or not y or y <= 0 then return 0, 0, 0, 0, false end
+  local T = { ref_xy(x, y) }
+  local function apply(v) -- inv * v
+    return { inv[1][1] * v[1] + inv[1][2] * v[2] + inv[1][3] * v[3],
+             inv[2][1] * v[1] + inv[2][2] * v[2] + inv[2][3] * v[3],
+             inv[3][1] * v[1] + inv[3][2] * v[2] + inv[3][3] * v[3] }
+  end
+  local a = apply(T)                       -- RGB weights with no white
+  local b = em.white and apply({ ref_xyz(em.white) }) or { 0, 0, 0 }
+  -- RGB weights at white weight t are a - t*b. Feasible t: every weight >= 0.
+  local lo, hi, feasible = 0, em.white and math.huge or 0, true
+  for i = 1, 3 do
+    if b[i] > 1e-12 then hi = math.min(hi, a[i] / b[i])
+    elseif b[i] < -1e-12 then lo = math.max(lo, a[i] / b[i])
+    elseif a[i] < 0 then feasible = false end
+  end
+  local t
+  if not feasible or lo > hi + 1e-12 or hi == math.huge then
+    -- Outside the gamut (or a degenerate white): RGB only, clipped to the gamut edge.
+    t = 0
+  elseif mode == "max" then
+    -- Minimise the largest weight over [lo, hi] (max(...) of linear functions is convex, so the
+    -- optimum is at an end or where two of them cross); the light is then scaled up to full.
+    local f = { function(s) return s end }
+    for i = 1, 3 do f[#f + 1] = function(s) return a[i] - s * b[i] end end
+    local slopes = { { 0, 1 }, { a[1], -b[1] }, { a[2], -b[2] }, { a[3], -b[3] } } -- c + m*s
+    local cand = { lo, hi }
+    for i = 1, 4 do
+      for j = i + 1, 4 do
+        local dm = slopes[i][2] - slopes[j][2]
+        if math.abs(dm) > 1e-12 then cand[#cand + 1] = (slopes[j][1] - slopes[i][1]) / dm end
+      end
+    end
+    local best_v
+    for _, s in ipairs(cand) do
+      if s >= lo - 1e-12 and s <= hi + 1e-12 then
+        s = U.clamp(s, lo, hi)
+        local v = 0
+        for _, fn in ipairs(f) do v = math.max(v, fn(s)) end
+        if not best_v or v < best_v - 1e-12 or (math.abs(v - best_v) <= 1e-12 and s > t) then best_v, t = v, s end
+      end
+    end
+  else
+    t = hi
+  end
+  local w = { math.max(a[1] - t * b[1], 0), math.max(a[2] - t * b[2], 0), math.max(a[3] - t * b[3], 0), t }
+  local in_gamut = feasible and a[1] - t * b[1] >= -1e-9 and a[2] - t * b[2] >= -1e-9 and a[3] - t * b[3] >= -1e-9
+  local m = math.max(w[1], w[2], w[3], w[4])
+  if m <= 0 then return 0, 0, 0, 0, in_gamut end
+  return w[1] / m, w[2] / m, w[3] / m, w[4] / m, in_gamut
+end
+
+  local alcon = { red = { x = 0.695, y = 0.304, Y = 210 }, green = { x = 0.170, y = 0.700, Y = 640 },
+    blue = { x = 0.135, y = 0.055, Y = 95 }, white = { x = 0.4600, y = 0.4110, Y = 820 } }
+  local worst, tested = 0, 0
+  for gx = 0.16, 0.66, 0.02 do
+    for gy = 0.08, 0.68, 0.02 do
+      for _, mode in ipairs({ "white_led", "max" }) do
+        local a = { ref_solve(gx, gy, alcon, mode) }
+        if a[5] then
+          local b = { C.solve_emitters(gx, gy, alcon, mode) }
+          tested = tested + 1
+          for k = 1, 4 do worst = math.max(worst, math.abs(a[k] - b[k])) end
+        end
+      end
+    end
+  end
+  T.ok(tested > 300, "compared " .. tested .. " in-gamut colours x 2 modes")
+  T.ok(worst < 1e-6, "every drive level identical to build 65 (worst difference " .. worst .. ")")
+end
+
+---------------------------------------------------------------------------------------------
+T.section("calibration: tunable white, multi-emitter, CCT channel, hue wheel, Duv")
+do
+  local function rd(x, y, Y) return { x = x, y = y, Y = Y } end
+  -- Warm 2700K-ish and cool 6500K-ish LEDs, slightly off the locus as real ones are.
+  local ww, cw = rd(0.4600, 0.4110, 900), rd(0.3130, 0.3370, 1000)
+  local kw, kc = C.xy_to_kelvin(ww.x, ww.y), C.xy_to_kelvin(cw.x, cw.y)
+  local worst = 0
+  for _, k in ipairs({ 3000, 3500, 4000, 4500, 5000, 5600, 6000 }) do
+    local a, c = C.solve_whites(k, ww, cw)
+    local px, py = C.predict({ warm_white = ww, cool_white = cw }, { warm_white = a, cool_white = c })
+    worst = math.max(worst, math.abs(C.xy_to_kelvin(px, py) - k))
+    T.near(math.max(a, c), 1, 1e-9, k .. "K: stronger white at full")
+  end
+  T.ok(worst < 1, "measured whites hit the Kelvin asked for (worst " .. string.format("%.3f", worst) .. "K)")
+  local a, c = C.solve_whites(2000, ww, cw)
+  T.ok(a == 1 and c == 0, "below the warm LED: warm alone (" .. string.format("%.0f", kw) .. "K)")
+  a, c = C.solve_whites(9000, ww, cw)
+  T.ok(a == 0 and c == 1, "above the cool LED: cool alone (" .. string.format("%.0f", kc) .. "K)")
+
+  -- Multi-emitter: R, G, B, amber, lime, white. Every in-gamut target lands exactly.
+  local em = { red = rd(0.700, 0.299, 180), green = rd(0.170, 0.720, 520), blue = rd(0.135, 0.050, 90),
+    amber = rd(0.575, 0.423, 400), lime = rd(0.410, 0.560, 900), white = rd(0.3800, 0.3770, 1100) }
+  local list = {}
+  for _, role in ipairs({ "red", "amber", "lime", "green", "blue", "white" }) do list[#list + 1] = { role = role, e = em[role] } end
+  local miss, dimmer, over = 0, 0, 0
+  for _, pt in ipairs({ { 0.3127, 0.3290 }, { 0.38, 0.377 }, { 0.45, 0.41 }, { 0.55, 0.40 }, { 0.30, 0.50 }, { 0.20, 0.20 }, { 0.62, 0.33 } }) do
+    local lux = {}
+    for _, mode in ipairs({ "white", "max" }) do
+      local w, ok = C.solve_mix(pt[1], pt[2], list, mode)
+      local px, py, l = C.predict(em, w)
+      if not ok or math.abs(px - pt[1]) > 1e-6 or math.abs(py - pt[2]) > 1e-6 then miss = miss + 1 end
+      for _, v in pairs(w) do if v < 0 or v > 1 + 1e-9 then over = over + 1 end end
+      lux[mode] = l
+    end
+    if lux.max < lux.white - 1e-6 then dimmer = dimmer + 1 end
+  end
+  T.eq({ miss, over, dimmer }, { 0, 0, 0 }, "6 emitters: every target exact, nothing past full, All Emitters never dimmer")
+  local w = C.solve_mix(0.3800, 0.3770, list, "white")
+  T.ok(w.white > 0.999 and w.red < 1e-6 and w.amber < 1e-6, "the white LED's own colour is the white LED alone")
+  local w2, ok2 = C.solve_mix(0.05, 0.80, list, "max")
+  local bad = 0
+  for _, v in pairs(w2) do if v < 0 or v > 1 then bad = bad + 1 end end
+  T.ok(not ok2 and bad == 0, "out of gamut: reported, nearest reachable colour, nothing negative")
+
+  -- CCT channel: a fixture whose channel is NOT linear in Kelvin.
+  local tab = { { v = 0, k = 2650 }, { v = 64 / 255, k = 3000 }, { v = 128 / 255, k = 3700 }, { v = 191 / 255, k = 4800 }, { v = 1, k = 6400 } }
+  local rt = 0
+  for _, k in ipairs({ 2800, 3300, 4100, 5200, 6000 }) do
+    rt = math.max(rt, math.abs(C.cct_from_channel(C.cct_lookup(k, tab), tab) - k))
+  end
+  T.ok(rt < 0.5, "CCT channel lookup round-trips through the measured table")
+  T.near(C.cct_lookup(3700, tab), 128 / 255, 1e-9, "a measured point maps to its channel value")
+  T.eq({ C.cct_lookup(2000, tab), C.cct_lookup(9000, tab) }, { 0, 1 }, "outside the measured range: the nearer end")
+
+  -- Hue wheel: a fixture whose hue 0 is NOT red (rotated 30 deg) and whose edge is uneven.
+  local wheel = { white = { x = 0.3127, y = 0.3290 }, points = {} }
+  for i = 0, 11 do
+    local h = i * 30
+    local ang = math.rad(h + 30)
+    local r = 0.20 + 0.05 * math.sin(math.rad(h * 2))
+    wheel.points[#wheel.points + 1] = { h = h, x = 0.3127 + r * math.cos(ang), y = 0.3290 + r * math.sin(ang) }
+  end
+  local wr = 0
+  for _, hs in ipairs({ { 10, 1 }, { 95, 0.5 }, { 200, 0.8 }, { 333, 0.3 }, { 359, 1 } }) do
+    local x, y = C.wheel_forward(hs[1], hs[2], wheel)
+    local h, sat = C.wheel_lookup(x, y, wheel)
+    local dh = math.abs(h - hs[1]); dh = math.min(dh, 360 - dh)
+    wr = math.max(wr, dh, math.abs(sat - hs[2]) * 100)
+  end
+  T.ok(wr < 1e-6, "hue wheel lookup inverts the measured wheel exactly")
+  local h0, s0 = C.wheel_lookup(0.3127, 0.3290, wheel)
+  T.eq(s0, 0, "the wheel's white is saturation 0")
+
+  -- Duv: on the locus ~0, above positive (green), below negative (magenta).
+  local lx, ly = C.kelvin_to_xy(4000)
+  T.near(C.duv(lx, ly), 0, 0.001, "Planckian 4000K: Duv ~0")
+  T.ok(C.duv(lx - 0.005, ly + 0.01) > 0 and C.duv(lx + 0.005, ly - 0.01) < 0, "Duv sign: above + / below -")
 end
 
 T.finish()

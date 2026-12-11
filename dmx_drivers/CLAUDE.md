@@ -1,7 +1,8 @@
 # dmx_drivers — Art-Net DMX driver set for Control4
 
-**2026-12-11: White Mode (RGBW max brightness) + measured-emitter Color Calibration built, light
-build 65** — offline-tested, NOT on hardware. See "White Mode and color calibration" at the end.
+**2026-12-11: light build 72** — offline-tested, NOT on hardware: White Mode (RGBW max
+brightness), measured Color Calibration for EVERY tunable type, Multi-Emitter (Measured) type, and
+the "a plain fixture is one pixel" channel model. See the last two sections.
 
 **2026-11-17: dmx_light now handles PIXEL fixtures** (Alcon 11260 for a client job): see "Pixel
 fixtures in dmx_light". Built + offline-tested, not yet on hardware. The multi-fixture/mover bench
@@ -744,7 +745,55 @@ Mutation (calibrated path ignoring White Mode) caught by the scenario.
 reports the REQUESTED xy to the proxy even when the colour was clipped out of gamut, so "get
 current light color" on an out-of-gamut colour records the request, not the output (option: report
 the predicted xy when calibrated; not done, could make the proxy see an unrequested change).
-RGBWW and Extended are not calibrated. **Bench next:** Meter Test each LED on the Alcon, enter
+(RGBWW / Extended / tunable white / CCT channel calibration: added in build 72, next section.) **Bench next:** Meter Test each LED on the Alcon, enter
 readings, compare Show Output with the meter at D65 / 2700K / a saturated preset; All Emitters
 uncalibrated for the RGB+W total-output figure. Property-only change: no Director restart.
+
+## Channel model + calibration for every type (Dave, 2026-12-11; light build 72) — BUILT, offline-tested, NOT on hardware
+
+**Channel model (Dave's call): a plain fixture is ONE pixel.** Composer always shows an emitter
+group: section **"Emitter / LED Channel Setup"** (was "Pixels") with a read-only **`Emitter Setup
+Note`** = "1 Pixel = 1 set of emitter channels. See documentation." (written on every load, since a
+default applies only on first install), and **"Other Channels"** (was "Fixture Channels") holding
+only non-emitter channels (dimmer, strobe...). `Fixture Channels Before Pixels` RENAMED `Other
+Channels Before Pixels` (old value recovered from the Channel Map on load). On load a flat map is
+split by `L.split_for_pixels(..., keep_all)`: the colour run becomes the group (capped at 12; never
+invents channels), the rest Other Channels. **Compiled layout, Channel Map text and wire bytes are
+unchanged at Pixel Count 1** (compile still flattens; all earlier scenarios pass). Pixel Count now
+only repeats the group. New Other Channels on a 0-other fixture join BEFORE the pixels. Type change
+on a plain par now keeps the Other Channels the type allows (was: whole map reset). Docs: new
+"Emitters and pixels" section.
+**General solver (`C.solve_mix`):** a dense two-phase simplex (`C.lp_min`, Bland's rule) over any
+emitter set. "white" = max white-LED luminance, then brightest; "max" = minimise the largest weight
+(then scale to full). Out of gamut = nearest reachable (min |dX|+|dZ| at equal Y). **Verified
+identical to build 65's closed-form RGBW solver on 866 colour/mode cases (worst 2.6e-9)**, kept
+verbatim in unit.lua as the reference. Two solver bugs found by the tests: the feasibility probe
+passed no cost vector (n = 0 variables), and phase 2 read the RHS from an artificial column.
+**Calibration per type** (readings shown only where needed, `F.calib_needs`):
+- Tunable White WW/CW: `C.solve_whites` bisects the mix for exact McCamy CCT; out-of-range ->
+  nearer LED. CCT Min/Max are SET from the readings (`F.calibration_changed`, logged), so the app's
+  slider range is the measured one.
+- CCT channel (any type with one): 5 readings at channel 0/64/128/191/255 -> Kelvin<->channel,
+  interpolated in mired (`C.cct_lookup`). White emitters on such fixtures are not metered (they run
+  full, the channel tints).
+- RGBWW: Standard = whites only (solve_whites); RGB White Mixing = R,G,B,WW,CW "white" mode exact;
+  **new `Tunable White Mode` item `All Emitters (Max Brightness)`** = "max" (uncalibrated = same as
+  RGB White Mixing). Colours: RGB(+W) only, or all five under All Emitters.
+- Extended Range: hue wheel, 12 readings (every 30 deg, full sat) + Hue White -> `C.wheel_lookup`
+  (ray from white crosses the measured outline; outline straight between readings; saturation
+  assumed linear). Replaces Color Space / Custom Primaries / Hue Offset while on.
+- **New type `Multi-Emitter (Measured)`** (Dave: "define exactly what the LED elements are"): WE
+  mix every colour LED from readings. New roles Indigo / Royal Blue, Deep Red, Mint (all types may
+  carry them as Set Control). UV never mixed (not visible light). Needs >= 3 colour emitters;
+  offers picker AND temperature. Uncalibrated: Control4 maths on its R/G/B/W, other LEDs off.
+- `Meter Test` is now a DYNAMIC_LIST of exactly the setups the fixture needs (emitter alone, All
+  Emitters Full, CCT Channel N, Hue N, Hue White). Show Output adds Duv (Ohno 2014) and the CCT /
+  wheel predictions.
+**Tests:** 299 unit + 526 scenario. Mutations caught: CCT table ignored; Multi-Emitter extra LEDs not
+put on the wire. A local-before-declaration bug (cct_prop/hue_prop used in refresh_visibility) was
+caught in review before running; scopecheck would also flag it.
+**Open:** a saturation table for Extended fixtures whose saturation is not linear (add if a bench
+fixture shows it); reporting the clipped colour back to the proxy (see build 65 notes); none of
+this is on hardware yet. Property-only update (Fixture Type item added, new properties, Meter Test
+now DYNAMIC_LIST): no Director restart expected.
 
