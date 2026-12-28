@@ -1,7 +1,7 @@
 # Nexus 21 Apex Mount (LensShift)
 
 **Status: OPEN, v0.1.0 (2026-12-28), ON THE BENCH.** Working on Dave's controller with build 8: auto
-discovery, commands from Actions, and the Experience button in the Watch menu. Build 9 (network names,
+discovery, commands from Actions, and the Experience button in the Watch menu. Build 10 (network names,
 last-discovered selection, icon path) is offline-tested only. Protocol facts: `research/PROTOCOL.md`.
 
 ## Why it exists
@@ -58,7 +58,7 @@ Chowmain code or files are used or stored here.
 - [ ] Home, Stop and Memory 1-3 from Actions, programming and a bound keypad
 - [x] Button appears in the Watch menu and works (build 8)
 - [ ] Panel checked on both a touchscreen and the mobile app
-- [ ] Our icon shows in the project tree on a freshly added instance (build 9)
+- [ ] Our icon shows in the project tree on a freshly added instance (build 10)
 - [ ] Network name: does the router return the alias, the hostname, or nothing?
 - [ ] Two mounts on one network (no second unit to test with)
 - [ ] What `/api/mac` returns; if no MAC is read, a mount that changes address must be re-picked
