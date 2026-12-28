@@ -1,9 +1,8 @@
 # Nexus 21 Apex Mount (LensShift)
 
-**Status: OPEN, v0.1.0 (2026-12-28), ON THE BENCH.** On Dave's controller: manual IP goes Online, and
-Home and Memory 1 move the mount from Actions. **Auto discovery found nothing in builds 4 and 6.**
-Build 6's log showed 3 SSDP replies from the mount that were then thrown away. Build 8 trusts them
-(decision 12), offline-tested only. Navigator button and panel not confirmed. Protocol facts and evidence: `research/PROTOCOL.md`.
+**Status: OPEN, v0.1.0 (2026-12-28), ON THE BENCH.** Working on Dave's controller with build 8: auto
+discovery, commands from Actions, and the Experience button in the Watch menu. Build 9 (network names,
+last-discovered selection, icon path) is offline-tested only. Protocol facts: `research/PROTOCOL.md`.
 
 ## Why it exists
 Chowmain's `nexus21_tv_wallmount.c4z` (20210413) failed on Dave's mount: with Debug Mode on Log it
@@ -16,9 +15,9 @@ Chowmain code or files are used or stored here.
 1. **One `uibutton` proxy with a web panel**, not a media service bound to the TV (Chowmain's way).
    SELECT (opening the panel) must never move the mount.
 2. **Movement is sent once: never retried or queued**, so Stop always goes straight out.
-3. **Discovery never guesses.** One Apex found on first setup is used. Several: pick from Discovered
-   Mounts. After that it only follows the SAME MAC to a new address. Order: SSDP, then a check of the
-   controller's /24. Later automatic rescans are SSDP only.
+3. **Which mount is used (Dave, 2026-12-28): the last one discovered**, when none is chosen yet or when
+   Find Mounts is run and the chosen one is gone. A chosen mount that still answers is kept. Background
+   rescans (SSDP only) follow the same MAC and never move to a different mount.
 4. **IR is one-way**: nothing is claimed beyond "sent".
 5. **No position reporting (Dave, 2026-12-28).** The mount never reported one, even after moves, so Last
    Position, its variable, the Reached events and the LED feedback were removed in build 6. If a status
@@ -43,14 +42,25 @@ Chowmain code or files are used or stored here.
    driver probably still held "Print" (inferred). Unknown values are now reset to Off at load.
 14. **Say up front whether a build restarts Director** (Dave was dropped from the controller by build 6).
    Lua-only builds are safe live; proxies, connections and capabilities are not. Batch those.
+15. **Icon paths in `<small>`, `<large>` and `<proxy>` start BELOW `www/`** (`icons/device_sm.png`), per
+   Control4's docs and samples. `www/icons/...` showed the Control4 logo. Icons apply when an instance is
+   added, not on update. The YAS-209, YAS-108 and DMX drivers also use `www/icons/...`: worth checking.
+16. **Nexus 21's logo is not used**: it is their trademark and this is a LensShift driver in a public repo.
+17. **Network names are a reverse DNS lookup to `<subnet>.1`.** A router alias appears only if the router
+   puts it in DNS. The lookup server is an assumption.
+18. **Dave found that deleting the device and then updating the driver avoids the Director restart.** The
+   root CLAUDE.md forbids that sequence (it emptied a project on 2026-07-27): back up first, always.
 
 ## Bench checklist
-- [ ] Clean install, no address entered: Auto Discovery alone gets to Online (Dave's test, 2026-12-28)
+- [x] Clean install, no address entered: Auto Discovery alone gets to Online (Dave's test, 2026-12-28)
 - [ ] Loads in Composer; icon and documentation show
 - [ ] Auto Discovery finds the mount. Does SSDP answer, or only the subnet check? (Debug Mode: Print)
 - [ ] Home, Stop and Memory 1-3 from Actions, programming and a bound keypad
-- [ ] Button appears in Navigator after un-hiding it (they start hidden); panel opens on touchscreen and
-      mobile. First web view run on this system
+- [x] Button appears in the Watch menu and works (build 8)
+- [ ] Panel checked on both a touchscreen and the mobile app
+- [ ] Our icon shows in the project tree on a freshly added instance (build 9)
+- [ ] Network name: does the router return the alias, the hostname, or nothing?
+- [ ] Two mounts on one network (no second unit to test with)
 - [ ] What `/api/mac` returns; if no MAC is read, a mount that changes address must be re-picked
 - [ ] IR through an emitter
 

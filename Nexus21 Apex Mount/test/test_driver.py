@@ -37,7 +37,7 @@ function C4:CreateNetworkConnection() end
 function C4:NetDisconnect() end
 function C4:SetTimer(ms,f,rep) assert(ms>0) local t={at=now+ms,ms=ms,f=f,rep=rep} function t:Cancel() self.dead=true end timers[#timers+1]=t return t end
 function C4:NetConnect(b,p,t) C4:SetTimer(5,function() OnConnectionStatusChanged(b,p,"ONLINE") end) end
-function C4:SendToNetwork(b,p,d) assert(d:sub(-4)=="\\r\\n\\r\\n") for _,r in pairs(ssdp) do C4:SetTimer(50,function() ReceivedFromNetwork(b,p,r,from and from[_]) end) end end
+function C4:SendToNetwork(b,p,d) if p==53 then local a=dns(d) if a then C4:SetTimer(9,function() ReceivedFromNetwork(b,p,a) end) end return end assert(d:sub(-4)=="\\r\\n\\r\\n") for _,r in pairs(ssdp) do C4:SetTimer(50,function() ReceivedFromNetwork(b,p,r,from and from[_]) end) end end
 function C4:url() local o={} function o:OnDone(f) self.f=f return self end function o:SetOptions(x) self.o=x return self end
  local function go(s,m,u,b) local ip,path=u:match("^http://([%d%.]+)(/.*)$") local d=net[ip] if d and (fail[ip] or 0)>0 then fail[ip]=fail[ip]-1 C4:SetTimer(20,function() s.f(s,{},52,"Empty reply from server") end) return s end
   if m=="POST" then posts[#posts+1]=ip.." "..b end
@@ -49,9 +49,9 @@ function advance(ms) local stop=now+ms while true do local best for i,t in ipair
   if #timers>400 then local n={} for _,t in ipairs(timers) do if not t.dead then n[#n+1]=t end end timers=n end end now=stop end
 '''
 def mk(persist=None,props=None,net=(),ssdp=()):
-    L=LuaRuntime(unpack_returned_tuples=True); g=L.globals()
+    L=LuaRuntime(unpack_returned_tuples=True,encoding="latin-1"); g=L.globals()
     def t(o): return None if o is None else L.table_from({k:t(v) for k,v in o.items()}) if isinstance(o,dict) else o
-    g.dec=lambda s:t(json.loads(s)); g.persist=t(persist or {})
+    g.dec=lambda s:t(json.loads(s)); g.dns=lambda d:None; g.persist=t(persist or {})
     p={x.findtext("name"):x.findtext("default") or "" for x in root.iter("property")}; p.update(props or {}); g.Properties=t(p)
     L.execute(MOCK)
     for ip,mac,kind in net: apex(L,ip,mac,kind)
@@ -69,8 +69,26 @@ L,g=mk(net=[("192.168.1.86",A,"apex"),("192.168.1.50",B,"lift")],ssdp=["192.168.
 assert P(g)["Mount Address"]=="192.168.1.86" and P(g)["Connection Status"]=="Online" and g.persist["mount"]["mac"]==A and "1.50" not in g.lists["Discovered Mounts"]; assert len(g.posts)==0; ok("auto: finds Apex, ignores lift, sends no movement")
 L,g=mk(net=[("192.168.1.86",A,"apex")]); g.advance(90000); assert P(g)["Mount Address"]=="192.168.1.86"; ok("auto: found by subnet check when SSDP is silent")
 L,g=mk(net=[("192.168.1.86",A,"apex"),("192.168.1.87",B,"apex")],ssdp=["192.168.1.86"]); g.advance(90000)
-assert P(g)["Mount Address"]=="None" and P(g)["Connection Status"].startswith("2 mounts found"); g.ExecuteCommand("Home",L.table()); assert len(g.posts)==0
-P(g)["Discovered Mounts"]=f"192.168.1.87 ({B})"; g.OnPropertyChanged("Discovered Mounts"); g.advance(100); assert P(g)["Mount Address"]=="192.168.1.87" and P(g)["Connection Status"]=="Online"; ok("two mounts: refuses to guess, pick list works")
+lst=lambda:g.lists["Discovered Mounts"]; assert P(g)["Mount Address"]=="192.168.1.87" and P(g)["Discovered Mounts"]=="192.168.1.87 (%s)"%B and lst().count("192.168")==2,(lst(),P(g)["Mount Address"]); ok("two mounts: both listed, last discovered is used and shown as selected")
+P(g)["Discovered Mounts"]="192.168.1.86 (%s)"%A; g.OnPropertyChanged("Discovered Mounts"); g.advance(100); assert P(g)["Mount Address"]=="192.168.1.86" and P(g)["Connection Status"]=="Online"
+g.ExecuteCommand("Find Mounts",L.table()); g.advance(90000); assert P(g)["Mount Address"]=="192.168.1.86" and P(g)["Discovered Mounts"].startswith("192.168.1.86"); ok("two mounts: your pick survives another Find Mounts")
+g.net["192.168.1.86"]=None; g.advance(400000); assert P(g)["Mount Address"]=="192.168.1.86"; g.ExecuteCommand("Find Mounts",L.table()); g.advance(90000); assert P(g)["Mount Address"]=="192.168.1.87"; ok("chosen mount gone: only a manual Find Mounts moves to the other one")
+import struct
+def dns(names):
+    def f(d):
+        d=d.encode("latin-1"); qid,fl,qd=struct.unpack(">HHH",d[:6]); assert (fl,qd)==(256,1); l=[];k=12
+        while d[k]: l.append(d[k+1:k+1+d[k]].decode()); k+=d[k]+1
+        assert l[4:]==["in-addr","arpa"] and d[k+1:]==b"\0\x0c\0\x01"; ip=".".join(l[3::-1]); n=names.get(ip); h=struct.pack(">HHHHHH",qid,0x8180,1,1 if n else 0,0,0)+d[12:]
+        if n: r=b"".join(bytes([len(p)])+p.encode() for p in n.split("."))+b"\0"; h+=b"\xc0\x0c"+struct.pack(">HHIH",12,1,60,len(r))+r
+        return h.decode("latin-1")
+    return f
+for got,want in (("Omega-0000.localdomain","Omega-0000"),("Nexus 21 Apex Mount - Master.lan","Nexus 21 Apex Mount - Master"),(None,None)):
+    L,g=mk(net=[("192.168.1.86",A,"apex")]); g.dns=dns({"192.168.1.86":got}); g.advance(90000); w="192.168.1.86 - "+want if want else "192.168.1.86"
+    assert P(g)["Mount Address"]==w and P(g)["Discovered Mounts"]==(w if want else w+" (%s)"%A) and P(g)["Connection Status"]=="Online",(dict(P(g).items()),w)
+ok("network name shown next to the address when the router has one")
+for bad in ("","\x00\x01","\x00\x01\x81\x80\x00\x01\x00\x01\x00\x00\x00\x00\xc0\x0c","\x00\x01"+"\xff"*60): L,g=mk(net=[("192.168.1.86",A,"apex")]); g.dns=lambda d,bad=bad:bad; g.advance(90000); assert P(g)["Connection Status"]=="Online"
+ok("broken name replies are ignored")
+sv0={"mount":{"ip":"192.168.1.86","mac":A}}
 RAW="HTTP/1.1 200 OK\r\nST: urn:Nexus21:service:basicevent:1\r\nUSN: uuid:4e455855-3231-4000-8000-aabbcc000001::urn:Nexus21:service:basicevent:1\r\n\r\n"
 def announced(name,**k):
     L,g=mk(props={"Debug Mode":"Print - Basic"}); apex(L,"192.168.1.86","zz"); g.ssdp[1]=RAW; g["from"]=L.table_from(["192.168.1.86"])
@@ -86,8 +104,9 @@ assert P(g)["Manual IP Address"]=="" and "192.168." not in src and "192.168." no
 apex(L,"192.168.1.86",A); g.ExecuteCommand("Check Status",L.table()); assert "run Find Mounts" in list(g.log.values())[-1]; g.advance(9000); assert P(g)["Mount Address"]=="None"; ok("Check Status never starts a scan and says what to do")
 P(g)["Manual IP Address"]="192.168.1.86"; g.OnPropertyChanged("Manual IP Address"); g.advance(100); assert P(g)["Address Mode"]=="Manual" and P(g)["Connection Status"]=="Online" and P(g)["Mount Address"]=="192.168.1.86"; ok("typing an address switches to Manual and connects")
 g.ExecuteCommand("Check Status",L.table()); g.advance(100); assert '"STATUS"' in list(g.log.values())[-1]; ok("Check Status prints the mount's reply with Debug Mode off")
-g.ExecuteCommand("Find Mounts",L.table()); g.advance(90000); assert "192.168.1.86" in g.lists["Discovered Mounts"] and P(g)["Address Mode"]=="Manual"; P(g)["Discovered Mounts"]="192.168.1.86 (%s)"%A; g.OnPropertyChanged("Discovered Mounts"); g.advance(100); assert P(g)["Address Mode"]=="Auto Discovery" and P(g)["Connection Status"]=="Online"; ok("picking a found mount switches to Auto Discovery")
+g.ExecuteCommand("Find Mounts",L.table()); g.advance(90000); assert "192.168.1.86" in g.lists["Discovered Mounts"] and P(g)["Address Mode"]=="Manual"; P(g)["Discovered Mounts"]="192.168.1.86 picked"; g.OnPropertyChanged("Discovered Mounts"); g.advance(100); assert P(g)["Address Mode"]=="Auto Discovery" and P(g)["Connection Status"]=="Online"; ok("picking a found mount switches to Auto Discovery")
 L,g=mk(props={"Address Mode":"Manual"}); g.advance(100); assert P(g)["Connection Status"]=="Manual IP Address is empty"; g.ExecuteCommand("Home",L.table()); assert len(g.posts)==0; ok("manual with no address: says so, sends nothing")
+L,g=mk(sv0,net=[("192.168.1.86",A,"apex")]); g.advance(100); assert len(g.log)==1; P(g)["Debug Mode"]="Print - Basic"; g.OnPropertyChanged("Debug Mode"); assert "Online" in list(g.log.values())[-1]; ok("choosing a debug level prints a line straight away")
 def out(mode):
     L,g=mk(props={"Debug Mode":mode},net=[("192.168.1.86",A,"apex"),("192.168.1.50",B,"lift")],ssdp=["192.168.1.86"]); g.net["192.168.1.60"]=L.table_from({"/api/status":"<html>hi</html>"}); g.advance(90000); g.ExecuteCommand("Home",L.table()); g.advance(100); return list(g.log.values())[1:]
 o={m:out(m) for m in ("Off","Print - Basic","Print - Detailed","Print - Raw")}; n=[len(v) for v in o.values()]; assert n[0]==0 and n[0]<n[1]<n[2]<n[3] and n[1]<15,n

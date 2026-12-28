@@ -18,10 +18,10 @@ def icon(size, name, color=WHITE):
     d.line((300, 760, 724, 760), fill=color, width=48)
     d.polygon([(180, 760), (320, 670), (320, 850)], fill=color)
     d.polygon([(844, 760), (704, 670), (704, 850)], fill=color)
-    im.resize((size, size), Image.LANCZOS).save(os.path.join(OUT, name))
+    im.resize((size, size), Image.LANCZOS).save(os.path.join(OUT, name), dpi=(96, 96))   # Composer needs 96 DPI
 
 
-for n in (70, 90, 300, 512):
+for n in (70, 90, 300, 512, 1024):
     icon(n, "mount_%d.png" % n)
 icon(16, "device_sm.png")
 icon(32, "device_lg.png")

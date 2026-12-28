@@ -4,7 +4,7 @@
 
 local VERSION = "@BUILD@"
 -- IR must be connection 2: id 1 is reserved for serial in a lua_gen driver.
-local IR_BINDING, SSDP_BINDING, SSDP_PORT = 2, 6001, 1900
+local IR_BINDING, SSDP_BINDING, SSDP_PORT, DNS_BINDING = 2, 6001, 1900, 6002
 local SSDP_ADDRESS = "239.255.255.250"
 local SSDP_TARGET = "urn:Nexus21:service:basicevent:1"
 
@@ -144,13 +144,18 @@ end
 
 ---------------------------------------------------------------- Choosing a mount
 
+local gNames = {}                          -- gNames[ip] = the name the network gives it
+local gListValue                           -- what this driver last put in Discovered Mounts
+
+local function withName(ip) return gNames[ip] and (ip .. " - " .. gNames[ip]) or ip end
+
 local function useAddress(ip, mac)
   if ip ~= gAddress then
     gGeneration = gGeneration + 1
     gMisses = 0
   end
   gAddress, gMac = ip, mac
-  show("Mount Address", ip or "None")
+  show("Mount Address", ip and withName(ip) or "None")
 end
 
 local function remember(ip, mac)
@@ -158,7 +163,10 @@ local function remember(ip, mac)
   useAddress(ip, mac)
 end
 
-local function label(ip, mac) return mac ~= "" and (ip .. " (" .. mac .. ")") or ip end
+local function label(ip, mac)
+  if gNames[ip] or mac == "" then return withName(ip) end
+  return ip .. " (" .. mac .. ")"
+end
 
 local function updateList()
   local items = {}
@@ -167,29 +175,119 @@ local function updateList()
   table.insert(items, 1, "Select a mount")
   local current = items[1]
   if gAddress and gFound[gAddress] then current = label(gAddress, gFound[gAddress]) end
+  gListValue = current
   C4:UpdatePropertyList("Discovered Mounts", table.concat(items, ","), current)
 end
 
--- Never switches to a different mount on its own: only the first pick, or the same MAC at a new address.
-local function chooseMount()
+---------------------------------------------------------------- Network names
+-- Asks the router (assumed to be .1 on the controller's subnet) for the name behind an address: a
+-- reverse DNS lookup. An alias typed into a router's own screens only shows up if the router also
+-- publishes it in DNS.
+
+local gAsked, gNextId = {}, 0              -- gAsked[query id] = ip
+
+local function u16(n) return string.char(math.floor(n / 256) % 256, n % 256) end
+
+local function sendNameQueries()
+  for id, ip in pairs(gAsked) do
+    local a, b, c, d = ip:match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
+    local q = ""
+    for _, part in ipairs({ d, c, b, a, "in-addr", "arpa" }) do q = q .. string.char(#part) .. part end
+    C4:SendToNetwork(DNS_BINDING, 53, u16(id) .. u16(256) .. u16(1) .. u16(0) .. u16(0) .. u16(0) ..
+      q .. string.char(0) .. u16(12) .. u16(1))
+  end
+end
+
+local function lookUpNames(ips)
+  local net = trim(C4:GetControllerNetworkAddress()):match("^(%d+%.%d+%.%d+%.)%d+$")
+  if not net or #ips == 0 then return end
+  for _, ip in ipairs(ips) do
+    gNextId = gNextId % 60000 + 1
+    gAsked[gNextId] = ip
+  end
+  dbg(2, "asking " .. net .. "1 for the names of " .. table.concat(ips, ", "))
+  C4:CreateNetworkConnection(DNS_BINDING, net .. "1")
+  C4:NetConnect(DNS_BINDING, 53, "UDP")
+  C4:SetTimer(5000, function()
+    if next(gAsked) then dbg(2, "no name given for some addresses") end
+    gAsked = {}
+    C4:NetDisconnect(DNS_BINDING, 53)
+  end)
+end
+
+-- Reads a DNS name at pos (1-based), following compression. Returns the name and the next position.
+local function readName(data, pos)
+  local parts, after = {}, nil
+  for _ = 1, 40 do
+    local n = data:byte(pos)
+    if not n then return end
+    if n == 0 then return table.concat(parts, "."), after or pos + 1 end
+    if n >= 192 then
+      local low = data:byte(pos + 1)
+      if not low then return end
+      after = after or pos + 2
+      pos = (n - 192) * 256 + low + 1
+    else
+      parts[#parts + 1] = data:sub(pos + 1, pos + n)
+      pos = pos + n + 1
+    end
+  end
+end
+
+local function nameReply(data)
+  if #data < 12 then return end
+  local ip = gAsked[data:byte(1) * 256 + data:byte(2)]
+  if not ip then return end
+  gAsked[data:byte(1) * 256 + data:byte(2)] = nil
+  local answers = data:byte(7) * 256 + data:byte(8)
+  local _, pos = readName(data, 13)
+  pos = pos and pos + 4
+  for _ = 1, answers do
+    _, pos = readName(data, pos or #data + 1)
+    if not pos or not data:byte(pos + 9) then break end
+    local kind, size = data:byte(pos) * 256 + data:byte(pos + 1), data:byte(pos + 8) * 256 + data:byte(pos + 9)
+    if kind == 12 then
+      local full = readName(data, pos + 10)
+      local name = full and full:match("^[^.]+")
+      name = name and name:gsub("[^%w%s_-]", "")
+      if name and name ~= "" then
+        dbg(1, "the network calls " .. ip .. " '" .. full .. "'")
+        gNames[ip] = name
+        updateList()
+        if ip == gAddress then show("Mount Address", withName(ip)) end
+      end
+      return
+    end
+    pos = pos + 10 + size
+  end
+  dbg(1, "the network has no name for " .. ip)
+end
+
+---------------------------------------------------------------- Picking
+
+-- With no mount chosen yet, or when Find Mounts was run and the chosen one is gone, use the one
+-- discovered last. A mount in use that still answers is kept. Background rescans only ever follow
+-- the same MAC to a new address, so a power cut can never point this driver at another room's TV.
+local function chooseMount(scan)
   if not isAuto() then return end
-  local count, only = 0, nil
-  for ip in pairs(gFound) do count = count + 1; only = ip end
   if gAddress and gFound[gAddress] then
     remember(gAddress, gFound[gAddress])
-  elseif gAddress and gMac and gMac ~= "" then
-    for ip, mac in pairs(gFound) do
-      if mac == gMac then dbg(1, "same mount found at a new address: " .. ip); remember(ip, mac); return poll() end
-    end
-    return setOnline(false, "Offline: saved mount not found")
-  elseif gAddress then
-    return setOnline(false, "Offline: saved mount not found, check Discovered Mounts")
-  elseif count == 1 then
-    remember(only, gFound[only])
-  elseif count > 1 then
-    return setOnline(false, count .. " mounts found: pick one in Discovered Mounts")
   else
-    return setOnline(false, "No mount found: set Address Mode to Manual")
+    local same
+    if gMac and gMac ~= "" then
+      for ip, mac in pairs(gFound) do if mac == gMac then same = ip end end
+    end
+    if same then
+      dbg(1, "same mount found at a new address: " .. same)
+      remember(same, gFound[same])
+    elseif scan.latest and (scan.full or not gAddress) then
+      dbg(1, "using the mount discovered last: " .. scan.latest)
+      remember(scan.latest, gFound[scan.latest])
+    elseif gAddress then
+      return setOnline(false, "Offline: saved mount not found")
+    else
+      return setOnline(false, "No mount found: enter Manual IP Address")
+    end
   end
   poll()
 end
@@ -216,8 +314,11 @@ local function finishScan()
   dbg(1, "scan finished: " .. n .. " Apex found, " .. scan.asked .. " addresses asked, " ..
     scan.answered .. " answered, " .. scan.ssdp .. " discovery replies")
   for _, line in ipairs(reasons) do dbg(2, "  " .. line) end
-  updateList()
-  chooseMount()
+  chooseMount(scan)
+  updateList()                             -- after choosing, so the list shows the choice
+  local ips = {}
+  for ip in pairs(gFound) do ips[#ips + 1] = ip end
+  lookUpNames(ips)
 end
 
 local function maybeFinish(scan)
@@ -237,6 +338,7 @@ end
 
 local function accept(scan, ip, mac, how)
   scan.found[ip] = mac or ""
+  scan.latest = ip
   scan.notes[#scan.notes + 1] = "found an Apex at " .. ip .. (mac and mac ~= "" and (", MAC " .. mac) or ", no MAC given") .. " (" .. how .. ")"
 end
 
@@ -331,6 +433,7 @@ startScan = function(full)
 end
 
 function OnConnectionStatusChanged(idBinding, nPort, strStatus)
+  if idBinding == DNS_BINDING and strStatus == "ONLINE" then return sendNameQueries() end
   if idBinding ~= SSDP_BINDING then return end
   dbg(2, "discovery socket " .. tostring(strStatus))
   if strStatus ~= "ONLINE" or not gScan then return end
@@ -340,6 +443,7 @@ function OnConnectionStatusChanged(idBinding, nPort, strStatus)
 end
 
 function ReceivedFromNetwork(idBinding, nPort, strData, strFrom)
+  if idBinding == DNS_BINDING then return nameReply(strData) end
   if idBinding ~= SSDP_BINDING or not gScan then return end
   dbg(3, "discovery reply from " .. tostring(strFrom) .. ": " .. strData:gsub("%c+", " | "))
   local text = strData:lower()
@@ -460,6 +564,9 @@ local function applySettings()
     local saved = C4:PersistGetValue("mount")
     if type(saved) == "table" and saved.ip then
       useAddress(saved.ip, saved.mac)
+      gFound[saved.ip] = saved.mac or ""
+      updateList()
+      lookUpNames({ saved.ip })
       poll()
     else
       useAddress(nil)
@@ -472,6 +579,7 @@ local function applySettings()
       return setOnline(false, "Manual IP Address is empty")
     end
     useAddress(ip)
+    if ip:match("^%d+%.%d+%.%d+%.%d+$") then lookUpNames({ ip }) end
     poll()
   end
 end
@@ -491,7 +599,11 @@ function OnPropertyChanged(name)
     if not isAuto() then applySettings() end
   elseif name == "Status Poll Seconds" then
     startPolling()
+  elseif name == "Debug Mode" then
+    dbg(1, "now printing. " .. VERSION .. ", mount " .. tostring(gAddress) .. ", " .. tostring(gShown["Connection Status"]))
   elseif name == "Discovered Mounts" then
+    if Properties[name] == gListValue then return end      -- our own update, not a choice
+    gListValue = Properties[name]
     local ip = (Properties[name] or ""):match("^%d+%.%d+%.%d+%.%d+")
     if ip and not isIR() then
       if not isAuto() then setMode("Auto Discovery") end

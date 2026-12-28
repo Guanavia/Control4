@@ -1,11 +1,11 @@
 <devicedata>
   <name>Nexus 21 Apex Mount (LensShift)</name>
-  <version>8</version>
+  <version>10</version>
   <manufacturer>Nexus 21</manufacturer>
   <model>Apex Mount</model>
   <creator>David Woychek</creator>
-  <small image_source="c4z">www/icons/device_sm.png</small>
-  <large image_source="c4z">www/icons/device_lg.png</large>
+  <small image_source="c4z">icons/device_sm.png</small>
+  <large image_source="c4z">icons/device_lg.png</large>
   <control>lua_gen</control>
   <driver>DriverWorks</driver>
   <copyright>Copyright 2026 David Woychek / Property Renewal Co, LLC dba LensShift Technologies. All rights reserved.</copyright>
@@ -17,7 +17,7 @@
   </composer_categories>
   <conditionals/>
   <proxies qty="1">
-    <proxy proxybindingid="5001" name="Apex Mount" primary="True" image_source="c4z" small_image="www/icons/device_sm.png" large_image="www/icons/device_lg.png">uibutton</proxy>
+    <proxy proxybindingid="5001" name="Apex Mount" primary="True" image_source="c4z" small_image="icons/device_sm.png" large_image="icons/device_lg.png">uibutton</proxy>
   </proxies>
   <events>
     <event>
@@ -255,6 +255,7 @@
         <Icon height="70" width="70">controller://driver/lensshift_apex_mount/icons/mount_70.png</Icon>
         <Icon height="90" width="90">controller://driver/lensshift_apex_mount/icons/mount_90.png</Icon>
         <Icon height="300" width="300">controller://driver/lensshift_apex_mount/icons/mount_300.png</Icon>
+        <Icon height="1024" width="1024">controller://driver/lensshift_apex_mount/icons/mount_1024.png</Icon>
         <Icon height="512" width="512">controller://driver/lensshift_apex_mount/icons/mount_512.png</Icon>
       </display_icons>
     </navigator_display_option>

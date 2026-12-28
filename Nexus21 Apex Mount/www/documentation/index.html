@@ -1,7 +1,7 @@
 <html><body><h1>Nexus 21 Apex Mount (LensShift)</h1>
 <p>Controls a Nexus 21 Apex motorized TV mount by IP or IR. A LensShift driver by David Woychek / Property Renewal Co, LLC dba LensShift Technologies, not made or supported by Nexus 21 or Chowmain. Keep the file name lensshift_apex_mount.c4z: the panel and icons depend on it.</p>
 <h2>IP setup</h2><ol><li>Leave Control Method on IP and Address Mode on Auto Discovery. The driver searches the controller's subnet; allow up to a minute.</li>
-<li>If more than one mount is found, pick yours in Discovered Mounts. The driver never switches to a different mount by itself.</li>
+<li>If more than one mount is found, the last one discovered is used. Check Discovered Mounts and pick a different one if needed. Your pick is kept as long as that mount answers; only running Find Mounts yourself can move to another.</li><li>Mounts are listed by address, with the network's name for them when the router publishes one in DNS.</li>
 <li>If none is found, enter Manual IP Address. Address Mode changes to Manual by itself. Reserve that address on the router.</li>
 <li>Clear the area, then test Home, Stop and the memory positions from the Actions tab.</li></ol>
 <h2>IR setup</h2><ol><li>Bind IR Output to an emitter in Connections.</li><li>Set Control Method to IR. IR is one-way: nothing confirms the command.</li></ol>
