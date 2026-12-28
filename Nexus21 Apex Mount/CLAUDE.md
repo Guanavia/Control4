@@ -45,7 +45,8 @@ Chowmain code or files are used or stored here.
 15. **Icon paths in `<small>`, `<large>` and `<proxy>` start BELOW `www/`** (`icons/device_sm.png`), per
    Control4's docs and samples. `www/icons/...` showed the Control4 logo. Icons apply when an instance is
    added, not on update. The YAS-209, YAS-108 and DMX drivers also use `www/icons/...`: worth checking.
-16. **Nexus 21's logo is not used**: it is their trademark and this is a LensShift driver in a public repo.
+16. **Dave wants Nexus 21's logo as the icon.** Waiting on a file and an OK from Nexus 21: it is their
+   trademark and this is a LensShift driver in a public repo. Then: `tools/make_icons.py logo.png`, build.
 17. **Network names are a reverse DNS lookup to `<subnet>.1`, shown as given (Dave, 2026-12-28).** His
    Dream Machine Pro returns the mount's own hostname (`omega-0000`), not the UniFi alias, which is not
    in DNS. SETTLED: take what the network gives. Not building a UniFi API lookup: it would put a
@@ -60,8 +61,10 @@ Chowmain code or files are used or stored here.
 - [ ] Home, Stop and Memory 1-3 from Actions, programming and a bound keypad
 - [x] Button appears in the Watch menu and works (build 8)
 - [ ] Panel checked on both a touchscreen and the mobile app
-- [ ] Our icon shows in the project tree on a freshly added instance (build 10)
-- [ ] Network name shows next to the address (expect omega-0000 on Dave's network)
+- [x] Our icon shows on a freshly added instance (build 10)
+- [x] Network name shows next to the address (build 10)
+- [ ] Stop, while the mount is moving. Memory 2 and 3 are not set up on Dave's mount: assumed to work like
+      Memory 1, his call
 - [ ] Two mounts on one network (no second unit to test with)
 - [ ] What `/api/mac` returns; if no MAC is read, a mount that changes address must be re-picked
 - [ ] IR through an emitter

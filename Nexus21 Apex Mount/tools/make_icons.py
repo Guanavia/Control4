@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
-"""Draw the driver's icons into www/icons. Needs Pillow. Only rerun to change the drawing."""
+"""Write the driver's icons into www/icons. Needs Pillow.
+
+python3 tools/make_icons.py             draw the standard icon
+python3 tools/make_icons.py image.png   use your own image instead, centred on a white tile
+Then run build.py. This repo is public: only commit artwork you have permission to publish.
+"""
 import os
+import sys
 from PIL import Image, ImageDraw
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "www", "icons")
@@ -9,6 +15,15 @@ WHITE, TILE = (255, 255, 255, 255), (43, 62, 84, 255)
 
 
 def icon(size, name, color=WHITE):
+    if len(sys.argv) > 1:
+        art = Image.open(sys.argv[1]).convert("RGBA")
+        tile = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
+        ImageDraw.Draw(tile).rounded_rectangle((0, 0, 1023, 1023), 180, fill=WHITE)
+        scale = 860 / max(art.size)
+        art = art.resize((max(1, round(art.width * scale)), max(1, round(art.height * scale))), Image.LANCZOS)
+        tile.alpha_composite(art, ((1024 - art.width) // 2, (1024 - art.height) // 2))
+        tile.resize((size, size), Image.LANCZOS).save(os.path.join(OUT, name), dpi=(96, 96))
+        return
     s = 1024
     im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
