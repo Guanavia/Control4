@@ -5,9 +5,9 @@ os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)),".."))
 import zipfile,json,xml.etree.ElementTree as E
 from lupa.lua51 import LuaRuntime
 z=zipfile.ZipFile("lensshift_apex_mount.c4z"); root=E.fromstring(z.read("driver.xml")); src=z.read("driver.lua").decode()
-ids=[int(c.findtext("id")) for c in root.iter("connection")]; assert len(ids)==len(set(ids))==7
+ids=[int(c.findtext("id")) for c in root.iter("connection")]; assert len(ids)==len(set(ids))==8
 evid={int(e.findtext("id")):e.findtext("name") for e in root.iter("event")}; irid={int(c.findtext("id")):c.findtext("name") for c in root.iter("ircode")}
-assert len(evid)==12 and len(irid)==5,(evid,irid)
+assert len(evid)==7 and len(irid)==5,(evid,irid)
 irc=[c for c in root.iter("connection") if c.findtext(".//classname")=="IR_OUT"]; assert [c.findtext("id") for c in irc]==["2"]
 for c in root.iter("ircode"):
     w=c.findtext("pattern").split(); assert len(w)==76
@@ -29,7 +29,7 @@ function C4:FireEventByID(i) events[#events+1]=i end
 function C4:JsonDecode(s) return dec(s) end
 function C4:SendDataToUI(x) ui=x end
 function C4:SendIR(b,i) ir[#ir+1]=b..":"..i end
-function C4:SendToProxy(b,c,p) proxy[#proxy+1]={b,c,p} end
+function C4:SendToProxy(b,c,p,k) proxy[#proxy+1]={b,c,p} end
 function C4:PersistGetValue(k) return persist[k] end
 function C4:PersistSetValue(k,v) persist[k]=v end
 function C4:GetControllerNetworkAddress() return "192.168.1.10" end
@@ -48,9 +48,9 @@ function advance(ms) local stop=now+ms while true do local best for i,t in ipair
   if not best then break end now=best.at if best.rep then best.at=now+best.ms else best.dead=true end best.f(best,0)
   if #timers>400 then local n={} for _,t in ipairs(timers) do if not t.dead then n[#n+1]=t end end timers=n end end now=stop end
 '''
-def mk(persist=None,props={"Debug Mode":"Print"},net=(),ssdp=()):
+def mk(persist=None,props=None,net=(),ssdp=()):
     L=LuaRuntime(unpack_returned_tuples=True); g=L.globals()
-    def t(o): return L.table_from({k:t(v) for k,v in o.items()}) if isinstance(o,dict) else o
+    def t(o): return None if o is None else L.table_from({k:t(v) for k,v in o.items()}) if isinstance(o,dict) else o
     g.dec=lambda s:t(json.loads(s)); g.persist=t(persist or {})
     p={x.findtext("name"):x.findtext("default") or "" for x in root.iter("property")}; p.update(props or {}); g.Properties=t(p)
     L.execute(MOCK)
@@ -60,36 +60,40 @@ def mk(persist=None,props={"Debug Mode":"Print"},net=(),ssdp=()):
 OKW={"HOME","STOP","MEMORY POSITION 1","MEMORY POSITION 2","MEMORY POSITION 3"}
 def apex(L,ip,mac,kind="apex",pos=""):
     st={"pos":pos}
-    def status(b): return json.dumps({"STATUS":"OK","POSITION":st["pos"]} if kind=="apex" else {"STATUS":"OK","VERTICAL":"UP","HORIZONTAL":""})
+    def status(b): return json.dumps({"STATUS":"OK","POSITION":None} if kind=="apex" else {"STATUS":"OK","VERTICAL":"UP","HORIZONTAL":""})
     def cmd(b): return json.dumps({"STATUS":"OK"} if json.loads(b)["COMMAND"] in OKW else {"STATUS":"ERROR","EXCEPTION":"Unknown Command!"})
-    L.globals().net[ip]=L.table_from({"/api/status":status,"/api/command":cmd,"/api/mac":'{"MAC":"%s"}'%mac}); return st
+    L.globals().net[ip]=L.table_from({"/api/status":status,"/api/command":cmd,"/x":"","/api/mac":'{"MAC":"%s"}'%mac}); return st
 P=lambda g:g.Properties; last=lambda g:list(g.events.values()); A,B="AA:BB:CC:00:00:01","AA:BB:CC:00:00:02"
 def ok(n): print("ok  ",n)
-L,g=mk(net=[("192.168.1.86",A,"apex"),("192.168.1.50",B,"lift")],ssdp=["192.168.1.86","192.168.1.50"]); g.advance(60000)
+L,g=mk(net=[("192.168.1.86",A,"apex"),("192.168.1.50",B,"lift")],ssdp=["192.168.1.86","192.168.1.50"]); g.advance(90000)
 assert P(g)["Mount Address"]=="192.168.1.86" and P(g)["Connection Status"]=="Online" and g.persist["mount"]["mac"]==A and "1.50" not in g.lists["Discovered Mounts"]; assert len(g.posts)==0; ok("auto: finds Apex, ignores lift, sends no movement")
-L,g=mk(net=[("192.168.1.86",A,"apex")]); g.advance(60000); assert P(g)["Mount Address"]=="192.168.1.86"; ok("auto: found by subnet check when SSDP is silent")
-L,g=mk(net=[("192.168.1.86",A,"apex"),("192.168.1.87",B,"apex")],ssdp=["192.168.1.86"]); g.advance(60000)
+L,g=mk(net=[("192.168.1.86",A,"apex")]); g.advance(90000); assert P(g)["Mount Address"]=="192.168.1.86"; ok("auto: found by subnet check when SSDP is silent")
+L,g=mk(net=[("192.168.1.86",A,"apex"),("192.168.1.87",B,"apex")],ssdp=["192.168.1.86"]); g.advance(90000)
 assert P(g)["Mount Address"]=="None" and P(g)["Connection Status"].startswith("2 mounts found"); g.ExecuteCommand("Home",L.table()); assert len(g.posts)==0
 P(g)["Discovered Mounts"]=f"192.168.1.87 ({B})"; g.OnPropertyChanged("Discovered Mounts"); g.advance(100); assert P(g)["Mount Address"]=="192.168.1.87" and P(g)["Connection Status"]=="Online"; ok("two mounts: refuses to guess, pick list works")
-L,g=mk(); g.advance(60000); assert P(g)["Connection Status"].startswith("No mount found"); ok("none found: points to Manual")
+L,g=mk(); g.advance(90000); assert P(g)["Connection Status"].startswith("No mount found"); ok("none found: points to Manual")
 assert P(g)["Manual IP Address"]=="" and "192.168." not in src and "192.168." not in z.read("driver.xml").decode(); ok("clean install: no address built in")
-P(g)["Address Mode"]="Manual"; apex(L,"192.168.1.86",A); g.OnPropertyChanged("Address Mode"); g.advance(100); assert P(g)["Connection Status"]=="Manual IP Address is empty"; g.ExecuteCommand("Home",L.table()); assert len(g.posts)==0 and "no mount address" in P(g)["Last Command"]; ok("manual with no address: says so, sends nothing")
-P(g)["Manual IP Address"]="192.168.1.86"; g.OnPropertyChanged("Manual IP Address"); g.advance(100); assert P(g)["Connection Status"]=="Online" and P(g)["Mount Address"]=="192.168.1.86"; ok("manual address works")
+apex(L,"192.168.1.86",A); g.ExecuteCommand("Check Status",L.table()); assert "run Find Mounts" in list(g.log.values())[-1]; g.advance(9000); assert P(g)["Mount Address"]=="None"; ok("Check Status never starts a scan and says what to do")
+P(g)["Manual IP Address"]="192.168.1.86"; g.OnPropertyChanged("Manual IP Address"); g.advance(100); assert P(g)["Address Mode"]=="Manual" and P(g)["Connection Status"]=="Online" and P(g)["Mount Address"]=="192.168.1.86"; ok("typing an address switches to Manual and connects")
+g.ExecuteCommand("Check Status",L.table()); g.advance(100); assert '"STATUS"' in list(g.log.values())[-1]; ok("Check Status prints the mount's reply with Debug Mode off")
+g.ExecuteCommand("Find Mounts",L.table()); g.advance(90000); assert "192.168.1.86" in g.lists["Discovered Mounts"] and P(g)["Address Mode"]=="Manual"; P(g)["Discovered Mounts"]="192.168.1.86 (%s)"%A; g.OnPropertyChanged("Discovered Mounts"); g.advance(100); assert P(g)["Address Mode"]=="Auto Discovery" and P(g)["Connection Status"]=="Online"; ok("picking a found mount switches to Auto Discovery")
+L,g=mk(props={"Address Mode":"Manual"}); g.advance(100); assert P(g)["Connection Status"]=="Manual IP Address is empty"; g.ExecuteCommand("Home",L.table()); assert len(g.posts)==0; ok("manual with no address: says so, sends nothing")
+def out(mode):
+    L,g=mk(props={"Debug Mode":mode},net=[("192.168.1.86",A,"apex"),("192.168.1.50",B,"lift")],ssdp=["192.168.1.86"]); g.net["192.168.1.60"]=L.table_from({"/api/status":"<html>hi</html>"}); g.advance(90000); g.ExecuteCommand("Home",L.table()); g.advance(100); return list(g.log.values())[1:]
+o={m:out(m) for m in ("Off","Print - Basic","Print - Detailed","Print - Raw")}; n=[len(v) for v in o.values()]; assert n[0]==0 and n[0]<n[1]<n[2]<n[3] and n[1]<15,n
+assert any("not with JSON" in x for x in o["Print - Detailed"]) and any("<< http" in x for x in o["Print - Raw"]); ok("debug levels: %s lines for off/basic/detailed/raw"%n); print("\n".join("       "+x for x in o["Print - Basic"]))
 sv={"mount":{"ip":"192.168.1.86","mac":A}}
 L,g=mk(sv,net=[("192.168.1.99",A,"apex")],ssdp=["192.168.1.99"]); g.advance(240000); assert P(g)["Mount Address"]=="192.168.1.99" and P(g)["Connection Status"]=="Online"; ok("same mount at a new address is followed")
 L,g=mk(sv,net=[("192.168.1.99",B,"apex")],ssdp=["192.168.1.99"]); g.advance(240000); assert P(g)["Mount Address"]=="192.168.1.86" and "not found" in P(g)["Connection Status"] or "Offline" in P(g)["Connection Status"]; g.ExecuteCommand("Home",L.table()); assert list(g.posts.values())[-1].startswith("192.168.1.86"); ok("different mount is never taken over")
+L,g=mk(sv); nb=[p[3] for p in g.proxy.values() if p[2]=="NEW_KEYPAD_BUTTON"]; assert [b["NAME"] for b in nb]==["Home","Memory Position 1","Memory Position 2","Memory Position 3","Stop"]; ok("built-in keypad gets its five buttons")
 # commands from every source
 L,g=mk(sv); st=apex(L,"192.168.1.86",A); g.advance(35000); names=[c.findtext("name") for c in root.iter("command") if c.find("name") is not None]
 for i,n in enumerate(names):
-    for src_ in (lambda:g.ExecuteCommand(n,L.table()),lambda:g.ExecuteCommand("LUA_ACTION",L.table_from({"ACTION":n})),lambda:g.UIRequest(n,L.table()),lambda:(g.ReceivedFromProxy(301+i,"DO_PUSH",L.table()),g.ReceivedFromProxy(301+i,"DO_CLICK",L.table())),lambda:g.ReceivedFromProxy(301+i,"DO_CLICK",L.table())):
+    for src_ in (lambda:g.ExecuteCommand(n,L.table()),lambda:g.ExecuteCommand("LUA_ACTION",L.table_from({"ACTION":n})),lambda:g.UIRequest(n,L.table()),lambda:(g.ReceivedFromProxy(301+i,"DO_PUSH",L.table()),g.ReceivedFromProxy(301+i,"DO_CLICK",L.table())),lambda:g.ReceivedFromProxy(301+i,"DO_CLICK",L.table()),lambda:[g.ReceivedFromProxy(5002,"KEYPAD_BUTTON_ACTION",L.table_from({"BUTTON_ID":str(i),"ACTION":str(a)})) for a in (1,0,2)],lambda:g.ReceivedFromProxy(5002,"KEYPAD_BUTTON_ACTION",L.table_from({"BUTTON_ID":i,"ACTION":2}))):
         k=len(g.posts); e=len(g.events); src_(); g.advance(100); assert len(g.posts)==k+1; assert P(g)["Last Command"]==n+" - accepted"; assert [evid[x] for x in last(g)[e:]]==[n+" Command Sent","Command Accepted"]
     assert json.loads(list(g.posts.values())[-1].split(" ",1)[1])["COMMAND"]==n.upper()
-con={int(c.findtext("id")):c.findtext("connectionname") for c in root.iter("connection")}; assert all(con[301+i]==n+" Button" for i,n in enumerate(names)); ok("all 5 commands from programming, Actions, panel, keypad push/click: exactly one send each")
+con={int(c.findtext("id")):c.findtext("connectionname") for c in root.iter("connection")}; assert all(con[301+i]==n+" Button" for i,n in enumerate(names)); ok("all 5 commands from programming, Actions, panel, bound keypad, built-in keypad: exactly one send each")
 k=len(g.posts); g.ReceivedFromProxy(5001,"SELECT",L.table()); g.UIRequest("GetState",L.table()); assert len(g.posts)==k; ok("opening the panel never moves the mount")
-for txt,n in [("HOME","Home"),("MEMORY POSITION 1","Memory Position 1"),("MEM2","Memory Position 2"),("MEMORY 3","Memory Position 3")]:
-    e=len(g.events); st["pos"]=txt; g.advance(31000); r=[evid[x] for x in last(g)[e:]]; assert r==["Position Changed","Reached "+n],r
-    led={p[1]:p[3]["STATE"] for p in list(g.proxy.values())[-5:]}; assert [con[b] for b,v in led.items() if v]==[n+" Button"]; assert P(g)["Last Position"]==txt
-st["pos"]=""; g.advance(31000); assert P(g)["Last Position"]=="MEMORY 3" and f"<place></place>" in g.ui; ok("position: events, LEDs, blank keeps last known")
 E.fromstring(g.ui); OKW.discard("HOME"); g.ExecuteCommand("Home",L.table()); g.advance(100); assert "Unknown Command!" in P(g)["Last Command"] and evid[last(g)[-1]]=="Command Failed"; OKW.add("HOME"); ok("rejected command reported")
 # IR
 k=len(g.posts); P(g)["Control Method"]="IR"; g.OnPropertyChanged("Control Method")

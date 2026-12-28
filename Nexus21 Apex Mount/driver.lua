@@ -4,34 +4,40 @@
 
 local VERSION = "@BUILD@"
 -- IR must be connection 2: id 1 is reserved for serial in a lua_gen driver.
-local IR_BINDING, SSDP_BINDING, SSDP_PORT = 2, 6001, 1900
+local IR_BINDING, KEYPAD, SSDP_BINDING, SSDP_PORT = 2, 5002, 6001, 1900
 local SSDP_ADDRESS = "239.255.255.250"
 local SSDP_TARGET = "urn:Nexus21:service:basicevent:1"
 
--- word: sent over IP. ir: code id in driver.xml. link: keypad connection. sent/reached: event ids.
+-- word: sent over IP. ir: code id in driver.xml. link: keypad connection. button: id on the
+-- built-in keypad. sent: event id.
 local COMMANDS = {
-  ["Home"]              = { word = "HOME",              ir = 1000, link = 301, sent = 8,  reached = 4 },
-  ["Memory Position 1"] = { word = "MEMORY POSITION 1", ir = 11,   link = 302, sent = 9,  reached = 5 },
-  ["Memory Position 2"] = { word = "MEMORY POSITION 2", ir = 12,   link = 303, sent = 10, reached = 6 },
-  ["Memory Position 3"] = { word = "MEMORY POSITION 3", ir = 13,   link = 304, sent = 11, reached = 7 },
-  ["Stop"]              = { word = "STOP",              ir = 2,    link = 305, sent = 12 },
+  ["Home"]              = { word = "HOME",              ir = 1000, link = 301, button = 0, sent = 8 },
+  ["Memory Position 1"] = { word = "MEMORY POSITION 1", ir = 11,   link = 302, button = 1, sent = 9 },
+  ["Memory Position 2"] = { word = "MEMORY POSITION 2", ir = 12,   link = 303, button = 2, sent = 10 },
+  ["Memory Position 3"] = { word = "MEMORY POSITION 3", ir = 13,   link = 304, button = 3, sent = 11 },
+  ["Stop"]              = { word = "STOP",              ir = 2,    link = 305, button = 4, sent = 12 },
 }
-local BY_LINK = {}
-for name, c in pairs(COMMANDS) do BY_LINK[c.link] = name end
+local BY_LINK, BY_BUTTON = {}, {}
+for name, c in pairs(COMMANDS) do BY_LINK[c.link] = name; BY_BUTTON[c.button] = name end
 
-local EVENT_ACCEPTED, EVENT_FAILED, EVENT_POSITION = 1, 2, 3
+local EVENT_ACCEPTED, EVENT_FAILED = 1, 2
+local LED_ON, LED_OFF = "0000ff", "000000"
 local SWEEP_AT_ONCE, OFFLINE_POLLS_BEFORE_RESCAN = 16, 3
 
 local gShown = {}
 local gAddress, gMac                       -- mount in use, and its MAC if it told us
 local gFound, gScan = {}, nil              -- gFound[ip] = mac or ""
-local gPollTimer, gFastTimer, gPollBusy = nil, nil, false
-local gPosition, gPlace = nil, nil         -- raw text from the mount, and the command it matches
+local gPollTimer, gPollBusy = nil, false
 local gMisses, gGeneration = 0, 0
 local gPushed = {}
 
-local function dbg(msg)
-  if Properties["Debug Mode"] == "Print" then print("[Apex] " .. msg) end
+-- Debug Mode levels: 1 Basic (what happened), 2 Detailed (each step and why), 3 Raw (every byte).
+local LEVELS = { ["Print - Basic"] = 1, ["Print - Detailed"] = 2, ["Print - Raw"] = 3, ["Print"] = 2 }
+
+local function say(msg) print("[Apex " .. os.date("%H:%M:%S") .. "] " .. msg) end
+
+local function dbg(level, msg)
+  if (LEVELS[Properties["Debug Mode"]] or 0) >= level then say(msg) end
 end
 
 local function trim(s) return (tostring(s or ""):gsub("%s", "")) end
@@ -45,8 +51,7 @@ end
 local function panelState()
   return "<apex><connection>" .. xml(gShown["Connection Status"] or "") ..
     "</connection><command>" .. xml(gShown["Last Command"] or "") ..
-    "</command><position>" .. xml(gShown["Last Position"] or "") ..
-    "</position><place>" .. xml(gPlace or "") .. "</place></apex>"
+    "</command></apex>"
 end
 
 local function show(name, value)
@@ -57,33 +62,34 @@ local function show(name, value)
 end
 
 local function setOnline(online, detail)
+  local text = online and "Online" or detail
+  if gShown["Connection Status"] ~= text then dbg(1, "status: " .. text) end
   show("Connection Status", online and "Online" or detail)
   C4:SetVariable("ONLINE", online and "1" or "0")
 end
 
-local function sendLed(name)
-  C4:SendToProxy(COMMANDS[name].link, "MATCH_LED_STATE", { STATE = (gPlace == name) })
-end
-
-local function setPlace(place)
-  if place == gPlace then return end
-  gPlace = place
-  for name in pairs(COMMANDS) do sendLed(name) end
-  C4:SendDataToUI(panelState())
-end
-
 ---------------------------------------------------------------- HTTP
 
-local function request(onDone, timeout)
-  return C4:url()
+local function request(method, url, body, onDone, timeout)
+  dbg(3, ">> " .. method .. " " .. url .. (body and ("  body " .. body) or ""))
+  local t = C4:url()
     :OnDone(function(_, responses, errCode, errMsg)
       local r = responses and responses[#responses]
       if errCode ~= 0 or not r then
-        return onDone(nil, "no reply (" .. tostring(errMsg or errCode) .. ")")
+        local why = tostring(errMsg or "error") .. ", code " .. tostring(errCode)
+        dbg(3, "<< " .. url .. "  no reply (" .. why .. ")")
+        return onDone(nil, "no reply (" .. why .. ")")
       end
-      onDone(r.body or "", nil, r.code)
+      if (LEVELS[Properties["Debug Mode"]] or 0) >= 3 then
+        local h = {}
+        for k, v in pairs(r.headers or {}) do h[#h + 1] = tostring(k) .. "=" .. tostring(v) end
+        dbg(3, "<< " .. url .. "  HTTP " .. tostring(r.code) .. " [" .. table.concat(h, "; ") .. "] " .. tostring(r.body))
+      end
+      onDone(tostring(r.body or ""), nil, r.code)
     end)
-    :SetOptions({ fail_on_error = false, timeout = timeout or 10, connect_timeout = timeout or 5 })
+    :SetOptions({ fail_on_error = false, timeout = timeout or 10, connect_timeout = math.min(timeout or 5, 5) })
+  if method == "POST" then return t:Post(url, body, { ["Content-Type"] = "application/json" }) end
+  return t:Get(url, {})
 end
 
 local function decode(body)
@@ -92,40 +98,30 @@ local function decode(body)
 end
 
 local function getJson(ip, path, onDone, timeout)
-  request(function(body, problem, code)
+  request("GET", "http://" .. ip .. path, nil, function(body, problem, code)
     if not body then return onDone(nil, problem) end
     local data = decode(body)
-    if not data then return onDone(nil, "unexpected reply (HTTP " .. tostring(code) .. ")") end
-    onDone(data)
-  end, timeout):Get("http://" .. ip .. path, {})
+    if not data then return onDone(nil, "unexpected reply (HTTP " .. tostring(code) .. ")", body) end
+    onDone(data, nil, body)
+  end, timeout)
 end
 
----------------------------------------------------------------- Status and position
-
-local function matchPlace(text)
-  local t = text:upper()
-  if t:find("HOME", 1, true) then return "Home" end
-  local n = t:match("^MEM[%a%s_]*([123])$") or t:match("^M([123])$")
-  return n and ("Memory Position " .. n) or nil
-end
+---------------------------------------------------------------- Status
 
 local startScan
 
-local function clearPosition(text)
-  gPosition = nil
-  show("Last Position", text)
-  setPlace(nil)
-end
-
-local function poll()
-  if isIR() then return end
-  if not gAddress then return end
+-- asked: someone ran Check Status, so always print the answer.
+local function poll(asked)
+  local tell = asked and say or function(msg) dbg(2, msg) end
+  if isIR() then return tell("Control Method is IR: one-way, so there is no status to read") end
+  if not gAddress then return tell("no mount address yet: run Find Mounts, or enter Manual IP Address") end
   if gPollBusy then return end
   gPollBusy = true
   local generation = gGeneration
-  getJson(gAddress, "/api/status", function(data, problem)
+  getJson(gAddress, "/api/status", function(data, problem, body)
     gPollBusy = false
-    if generation ~= gGeneration then return poll() end   -- settings changed while waiting
+    if generation ~= gGeneration then return poll(asked) end   -- settings changed while waiting
+    tell("status of " .. tostring(gAddress) .. ": " .. (data and body or problem))
     if not data then
       gMisses = gMisses + 1
       setOnline(false, "Offline: " .. problem)
@@ -134,40 +130,7 @@ local function poll()
     end
     gMisses = 0
     setOnline(true)
-    dbg("status " .. tostring(data.STATUS) .. ", position " .. tostring(data.POSITION))
-    local pos = data.POSITION
-    if type(pos) == "number" then pos = tostring(pos) end
-    if type(pos) ~= "string" or trim(pos) == "" then
-      -- Blank means "not at a known spot". Keep the last real position on display.
-      gShown.started = true
-      show("Last Position", gPosition or "Not reported")
-      return setPlace(nil)
-    end
-    show("Last Position", pos)
-    if pos ~= gPosition then
-      local first = gPosition == nil and gShown.started == nil
-      gPosition = pos
-      C4:SetVariable("LAST_POSITION", pos)
-      if not first then C4:FireEventByID(EVENT_POSITION) end
-    end
-    local place = matchPlace(pos)
-    if place ~= gPlace then
-      setPlace(place)
-      if place and gShown.started then C4:FireEventByID(COMMANDS[place].reached) end
-    end
-    gShown.started = true
   end)
-end
-
--- After a command, look every 2 seconds for a minute so arrival is noticed promptly.
-local function pollFast()
-  if gFastTimer then gFastTimer:Cancel() end
-  local left = 30
-  gFastTimer = C4:SetTimer(2000, function(timer)
-    left = left - 1
-    poll()
-    if left <= 0 then timer:Cancel(); gFastTimer = nil end
-  end, true)
 end
 
 local function startPolling()
@@ -184,8 +147,6 @@ local function useAddress(ip, mac)
   if ip ~= gAddress then
     gGeneration = gGeneration + 1
     gMisses = 0
-    gShown.started = nil
-    clearPosition("Not reported")
   end
   gAddress, gMac = ip, mac
   show("Mount Address", ip or "None")
@@ -217,7 +178,7 @@ local function chooseMount()
     remember(gAddress, gFound[gAddress])
   elseif gAddress and gMac and gMac ~= "" then
     for ip, mac in pairs(gFound) do
-      if mac == gMac then dbg("mount moved to " .. ip); remember(ip, mac); return poll() end
+      if mac == gMac then dbg(1, "same mount found at a new address: " .. ip); remember(ip, mac); return poll() end
     end
     return setOnline(false, "Offline: saved mount not found")
   elseif gAddress then
@@ -247,7 +208,12 @@ local function finishScan()
   end
   local n = 0
   for _ in pairs(scan.found) do n = n + 1 end
-  dbg("scan finished, " .. n .. " found")
+  local reasons = {}
+  for why, count in pairs(scan.reasons) do reasons[#reasons + 1] = count .. " x " .. why end
+  table.sort(reasons)
+  dbg(1, "scan finished: " .. n .. " Apex found, " .. scan.asked .. " addresses asked, " ..
+    scan.answered .. " answered, " .. scan.ssdp .. " discovery replies")
+  for _, line in ipairs(reasons) do dbg(2, "  " .. line) end
   updateList()
   chooseMount()
 end
@@ -256,39 +222,60 @@ local function maybeFinish(scan)
   if scan == gScan and scan.pending == 0 and scan.listened and scan.swept then finishScan() end
 end
 
--- An Apex reports POSITION. Nexus 21 lifts report VERTICAL and HORIZONTAL, so they are skipped.
+-- An Apex has POSITION in its status. Nexus 21 lifts have VERTICAL and HORIZONTAL, so they are
+-- skipped. This reads the raw text on purpose: a null POSITION can vanish when the JSON is decoded.
+local function notApex(body, data, problem)
+  if not body then return problem end
+  if not data then return "answered, but not with JSON" end
+  if body:find('"VERTICAL"', 1, true) then return "Nexus 21 lift, not an Apex" end
+  if not (body:find('"STATUS"', 1, true) and body:find('"POSITION"', 1, true)) then
+    return "answered with JSON, but not an Apex status"
+  end
+end
+
 local function check(scan, ip, timeout, done)
   if scan.checked[ip] then if done then done() end return end
   scan.checked[ip] = true
   scan.pending = scan.pending + 1
+  scan.asked = scan.asked + 1
   local function over()
     scan.pending = scan.pending - 1
     if done then done() end
     maybeFinish(scan)
   end
-  getJson(ip, "/api/status", function(data)
-    if not data or data.STATUS == nil or data.POSITION == nil or data.VERTICAL ~= nil then return over() end
-    request(function(body)
-      local mac = (body or ""):match("%x%x[:-]%x%x[:-]%x%x[:-]%x%x[:-]%x%x[:-]%x%x") or ""
+  getJson(ip, "/api/status", function(data, problem, body)
+    if body then scan.answered = scan.answered + 1 end
+    local why = notApex(body, data, problem)
+    if why then
+      scan.reasons[why] = (scan.reasons[why] or 0) + 1
+      if body then dbg(2, "  " .. ip .. ": " .. why .. ": " .. body:sub(1, 120):gsub("%c", " ")) end
+      return over()
+    end
+    request("GET", "http://" .. ip .. "/api/mac", nil, function(reply)
+      local mac = (reply or ""):match("%x%x[:-]%x%x[:-]%x%x[:-]%x%x[:-]%x%x[:-]%x%x") or ""
       scan.found[ip] = mac:gsub("-", ":"):upper()
-      dbg("found Apex at " .. ip .. " " .. scan.found[ip])
+      dbg(1, "found an Apex at " .. ip .. (mac ~= "" and (", MAC " .. scan.found[ip]) or ", no MAC given"))
       over()
-    end, 4):Get("http://" .. ip .. "/api/mac", {})
+    end, 4)
   end, timeout)
 end
 
 local function sweep(scan)
   local own = trim(C4:GetControllerNetworkAddress())
   local net, host = own:match("^(%d+%.%d+%.%d+%.)(%d+)$")
-  if not net then scan.swept = true return maybeFinish(scan) end
-  dbg("checking " .. net .. "1-254")
+  if not net then
+    dbg(1, "cannot check the subnet: controller address reads as '" .. own .. "'")
+    scan.swept = true
+    return maybeFinish(scan)
+  end
+  dbg(1, "controller is " .. own .. ", checking " .. net .. "1-254")
   local at, active = 0, 0
   local function more()
     while active < SWEEP_AT_ONCE and at < 254 do
       at = at + 1
       if at ~= tonumber(host) then
         active = active + 1
-        check(scan, net .. at, 2, function() active = active - 1; C4:SetTimer(1, more) end)
+        check(scan, net .. at, 4, function() active = active - 1; C4:SetTimer(1, more) end)
       end
     end
     if at >= 254 and active == 0 and not scan.swept then scan.swept = true; maybeFinish(scan) end
@@ -298,12 +285,14 @@ end
 
 -- full: ask over SSDP, then also check every address on the controller's subnet.
 startScan = function(full)
-  if gScan or isIR() then return end
-  local scan = { full = full, found = {}, checked = {}, pending = 0, listened = false, swept = not full }
+  if isIR() then return dbg(1, "not scanning: Control Method is IR") end
+  if gScan then return dbg(1, "a scan is already running") end
+  local scan = { asked = 0, answered = 0, ssdp = 0, reasons = {}, full = full, found = {}, checked = {}, pending = 0, listened = false, swept = not full }
   gScan = scan
   if not gAddress then setOnline(false, "Searching for a mount...") end
-  dbg(full and "full scan" or "quick scan")
+  dbg(1, full and "full scan: asking for mounts, then checking the subnet" or "quick scan: asking for mounts")
   C4:NetConnect(SSDP_BINDING, SSDP_PORT, "UDP")
+  if gAddress then check(scan, gAddress, 5) end   -- a known mount is the best test of the checks
   scan.timer = C4:SetTimer(6000, function()
     scan.timer = nil
     scan.listened = true
@@ -312,7 +301,9 @@ startScan = function(full)
 end
 
 function OnConnectionStatusChanged(idBinding, nPort, strStatus)
-  if idBinding ~= SSDP_BINDING or strStatus ~= "ONLINE" or not gScan then return end
+  if idBinding ~= SSDP_BINDING then return end
+  dbg(2, "discovery socket " .. tostring(strStatus))
+  if strStatus ~= "ONLINE" or not gScan then return end
   local packet = table.concat({ "M-SEARCH * HTTP/1.1", "HOST: " .. SSDP_ADDRESS .. ":1900",
     'MAN: "ssdp:discover"', "MX: 2", "ST: " .. SSDP_TARGET, "", "" }, "\r\n")
   for _ = 1, 3 do C4:SendToNetwork(SSDP_BINDING, SSDP_PORT, packet) end
@@ -320,8 +311,11 @@ end
 
 function ReceivedFromNetwork(idBinding, nPort, strData)
   if idBinding ~= SSDP_BINDING or not gScan then return end
+  dbg(3, "discovery reply: " .. strData:gsub("%c+", " | "))
   if not strData:lower():find("nexus21", 1, true) then return end
+  gScan.ssdp = gScan.ssdp + 1
   local ip = strData:match("[Ll][Oo][Cc][Aa][Tt][Ii][Oo][Nn]:%s*[Hh][Tt][Tt][Pp]://(%d+%.%d+%.%d+%.%d+)")
+  dbg(2, "Nexus 21 device announced itself at " .. tostring(ip))
   if ip then check(gScan, ip, 5) end
 end
 
@@ -329,10 +323,11 @@ end
 
 local function finish(name, problem)
   if problem then
-    print("[Apex] " .. name .. " FAILED: " .. problem)
+    say(name .. " FAILED: " .. problem)
     show("Last Command", name .. " - failed: " .. problem)
     C4:FireEventByID(EVENT_FAILED)
   else
+    dbg(1, name .. ": accepted")
     show("Last Command", name .. " - accepted")
     C4:FireEventByID(EVENT_ACCEPTED)
   end
@@ -342,7 +337,7 @@ end
 local function send(name)
   local c = COMMANDS[name]
   if isIR() then
-    dbg("IR " .. name)
+    dbg(1, name .. ": sending IR code " .. c.ir)
     C4:SendIR(IR_BINDING, c.ir)
     show("Last Command", name .. " - sent by IR (not confirmed)")
     C4:FireEventByID(c.sent)
@@ -350,12 +345,13 @@ local function send(name)
   end
   if not gAddress then return finish(name, "no mount address") end
   local body = '{"COMMAND":"' .. c.word .. '"}'
-  dbg("POST http://" .. gAddress .. "/api/command " .. body)
+  dbg(1, name .. ": sending to " .. gAddress)
   show("Last Command", name .. " - sent")
   C4:FireEventByID(c.sent)
-  request(function(reply, problem, code)
+  request("POST", "http://" .. gAddress .. "/api/command", body, function(reply, problem, code)
     if not reply then return finish(name, problem) end
-    dbg("reply " .. tostring(code) .. ": " .. reply)
+    dbg(2, name .. ": mount replied " .. reply)
+    setOnline(true)
     local data = decode(reply)
     if not data then return finish(name, "unexpected reply (HTTP " .. tostring(code) .. ")") end
     if data.STATUS ~= "OK" then
@@ -363,24 +359,20 @@ local function send(name)
       return finish(name, "mount said " .. (type(why) == "string" and why or "nothing useful"))
     end
     finish(name)
-    pollFast()
-  end):Post("http://" .. gAddress .. "/api/command", body, { ["Content-Type"] = "application/json" })
+  end)
 end
 
 -- Everything (programming, Actions tab, panel, keypads) comes through here.
 local function run(name)
   if COMMANDS[name] then send(name) return true end
-  if name == "Check Status" then
-    if gAddress or isIR() then poll() else startScan(true) end
-    return true
-  end
+  if name == "Check Status" then poll(true) return true end
   if name == "Find Mounts" then startScan(true) return true end
 end
 
 function ExecuteCommand(strCommand, tParams)
   if strCommand == "LUA_ACTION" then strCommand = tParams and tParams.ACTION end
   if strCommand == "GetState" then return C4:SendDataToUI(panelState()) end
-  if not run(strCommand) then dbg("ignored command " .. tostring(strCommand)) end
+  if not run(strCommand) then dbg(2, "ignored command " .. tostring(strCommand)) end
 end
 
 function UIRequest(strCommand)
@@ -388,20 +380,47 @@ function UIRequest(strCommand)
   return panelState()
 end
 
-function ReceivedFromProxy(idBinding, strCommand)
+-- Act on the push, which is immediate. A click on its own counts too: some virtual buttons send
+-- nothing else. A click that belongs to a push already acted on is dropped.
+local function press(key, name, action)
+  if action == "push" then
+    gPushed[key] = os.time()
+    send(name)
+  elseif action == "click" then
+    local at = gPushed[key]
+    gPushed[key] = nil
+    if not at or os.time() - at > 2 then send(name) end
+  end
+end
+
+local LINK_ACTIONS = { DO_PUSH = "push", DO_CLICK = "click" }
+local KEYPAD_ACTIONS = { [1] = "push", [2] = "click" }
+
+function ReceivedFromProxy(idBinding, strCommand, tParams)
+  dbg(3, "from connection " .. tostring(idBinding) .. ": " .. tostring(strCommand))
+  if idBinding == KEYPAD then
+    if strCommand ~= "KEYPAD_BUTTON_ACTION" then return end
+    local id, action = tonumber(tParams.BUTTON_ID), tonumber(tParams.ACTION)
+    local name = BY_BUTTON[id]
+    if not name then return end
+    C4:SendToProxy(KEYPAD, "KEYPAD_BUTTON_ACTION", { BUTTON_ID = id, ACTION = action }, "NOTIFY")
+    return press("keypad" .. id, name, KEYPAD_ACTIONS[action])
+  end
   local name = BY_LINK[idBinding]
   if not name then return end               -- opening the panel (SELECT) must never move the mount
-  if strCommand == "DO_PUSH" then
-    gPushed[idBinding] = true
-    send(name)
-  elseif strCommand == "DO_CLICK" then      -- some virtual buttons send a click with no push
-    if not gPushed[idBinding] then send(name) end
-    gPushed[idBinding] = nil
-  elseif strCommand == "DO_RELEASE" then
-    gPushed[idBinding] = nil
-  elseif strCommand == "REQUEST_BUTTON_COLORS" then
-    C4:SendToProxy(idBinding, "BUTTON_COLORS", { ON_COLOR = "0000ff", OFF_COLOR = "000000" })
-    sendLed(name)
+  if strCommand == "REQUEST_BUTTON_COLORS" then
+    C4:SendToProxy(idBinding, "BUTTON_COLORS", { ON_COLOR = LED_ON, OFF_COLOR = LED_OFF }, "NOTIFY")
+    return C4:SendToProxy(idBinding, "MATCH_LED_STATE", { STATE = false })
+  end
+  press(idBinding, name, LINK_ACTIONS[strCommand])
+end
+
+local function addKeypadButtons()
+  for id = 0, 4 do
+    local name = BY_BUTTON[id]
+    C4:SendToProxy(KEYPAD, "NEW_KEYPAD_BUTTON", { BUTTON_ID = id, NAME = name,
+      ENGRAVING = (name:gsub("Memory Position", "Memory")), SLOTS = 1,
+      ON_COLOR = LED_ON, OFF_COLOR = LED_OFF, LOCK_COLORS = true }, "NOTIFY")
   end
 end
 
@@ -410,10 +429,8 @@ end
 local function applySettings()
   gGeneration = gGeneration + 1
   gMisses = 0
-  if gFastTimer then gFastTimer:Cancel(); gFastTimer = nil end
   startPolling()
   if isIR() then
-    clearPosition("Not available over IR")
     show("Mount Address", "Not used (IR)")
     return setOnline(false, "IR: one-way, no status")
   end
@@ -435,19 +452,27 @@ local function applySettings()
     useAddress(ip)
     poll()
   end
-  if not gPosition then show("Last Position", "Not reported") end
+end
+
+-- Typing an address, or picking a mount, is a clear choice: make Address Mode follow it.
+local function setMode(mode)
+  dbg(1, "Address Mode set to " .. mode)
+  C4:UpdateProperty("Address Mode", mode)
+  Properties["Address Mode"] = mode
 end
 
 function OnPropertyChanged(name)
   if name == "Control Method" or name == "Address Mode" then
     applySettings()
   elseif name == "Manual IP Address" then
+    if trim(Properties[name]) ~= "" and isAuto() then setMode("Manual") end
     if not isAuto() then applySettings() end
   elseif name == "Status Poll Seconds" then
     startPolling()
   elseif name == "Discovered Mounts" then
     local ip = (Properties[name] or ""):match("^%d+%.%d+%.%d+%.%d+")
-    if ip and isAuto() and not isIR() then
+    if ip and not isIR() then
+      if not isAuto() then setMode("Auto Discovery") end
       remember(ip, gFound[ip])
       poll()
     end
@@ -456,19 +481,18 @@ end
 
 function OnDriverInit()
   C4:AddVariable("ONLINE", "0", "BOOL", true)
-  C4:AddVariable("LAST_POSITION", "", "STRING", true)
 end
 
 function OnDriverLateInit()
   show("Driver Version", VERSION)
   C4:ErrorLog("Nexus 21 Apex Mount (LensShift) " .. VERSION .. " loaded")
   C4:CreateNetworkConnection(SSDP_BINDING, SSDP_ADDRESS)
+  addKeypadButtons()
   updateList()
   applySettings()
 end
 
 function OnDriverDestroyed()
   if gPollTimer then gPollTimer:Cancel() end
-  if gFastTimer then gFastTimer:Cancel() end
   if gScan and gScan.timer then gScan.timer:Cancel() end
 end

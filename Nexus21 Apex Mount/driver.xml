@@ -1,6 +1,6 @@
 <devicedata>
   <name>Nexus 21 Apex Mount (LensShift)</name>
-  <version>4</version>
+  <version>6</version>
   <manufacturer>Nexus 21</manufacturer>
   <model>Apex Mount</model>
   <creator>David Woychek</creator>
@@ -16,8 +16,9 @@
     <category>Motorization</category>
   </composer_categories>
   <conditionals/>
-  <proxies qty="1">
+  <proxies qty="2">
     <proxy proxybindingid="5001" name="Apex Mount" primary="True" image_source="c4z" small_image="www/icons/device_sm.png" large_image="www/icons/device_lg.png">uibutton</proxy>
+    <proxy proxybindingid="5002" name="Apex Mount Keypad" image_source="c4z" small_image="www/icons/device_sm.png" large_image="www/icons/device_lg.png">keypad_proxy</proxy>
   </proxies>
   <events>
     <event>
@@ -29,31 +30,6 @@
       <id>2</id>
       <name>Command Failed</name>
       <description>NAME did not accept a command (IP only)</description>
-    </event>
-    <event>
-      <id>3</id>
-      <name>Position Changed</name>
-      <description>NAME reported a new position (IP only)</description>
-    </event>
-    <event>
-      <id>4</id>
-      <name>Reached Home</name>
-      <description>NAME reached Home (IP only)</description>
-    </event>
-    <event>
-      <id>5</id>
-      <name>Reached Memory Position 1</name>
-      <description>NAME reached Memory Position 1 (IP only)</description>
-    </event>
-    <event>
-      <id>6</id>
-      <name>Reached Memory Position 2</name>
-      <description>NAME reached Memory Position 2 (IP only)</description>
-    </event>
-    <event>
-      <id>7</id>
-      <name>Reached Memory Position 3</name>
-      <description>NAME reached Memory Position 3 (IP only)</description>
     </event>
     <event>
       <id>8</id>
@@ -189,12 +165,6 @@
         <readonly>true</readonly>
       </property>
       <property>
-        <name>Last Position</name>
-        <type>STRING</type>
-        <default>Not reported</default>
-        <readonly>true</readonly>
-      </property>
-      <property>
         <name>Status Poll Seconds</name>
         <type>LIST</type>
         <items>
@@ -211,7 +181,9 @@
         <type>LIST</type>
         <items>
           <item>Off</item>
-          <item>Print</item>
+          <item>Print - Basic</item>
+          <item>Print - Detailed</item>
+          <item>Print - Raw</item>
         </items>
         <default>Off</default>
         <readonly>false</readonly>
@@ -277,6 +249,18 @@
     </actions>
   </config>
   <capabilities>
+    <has_leds>False</has_leds>
+    <leds_have_color>False</leds_have_color>
+    <push_release_support>True</push_release_support>
+    <click_support>True</click_support>
+    <multi_click_support>False</multi_click_support>
+    <fully_customizable>False</fully_customizable>
+    <engravable>False</engravable>
+    <custom_finishes>False</custom_finishes>
+    <button_behavior>False</button_behavior>
+    <led_behavior>False</led_behavior>
+    <rows>5</rows>
+    <columns>1</columns>
     <web_view_url proxybindingid="5001">controller://driver/lensshift_apex_mount/panel/index.html</web_view_url>
     <mobile_web_view_enabled>true</mobile_web_view_enabled>
     <navigator_display_option proxybindingid="5001">
@@ -385,12 +369,27 @@
       <connectionname>UIBUTTON</connectionname>
       <type>2</type>
       <consumer>False</consumer>
+      <audiosource>True</audiosource>
+      <videosource>True</videosource>
+      <linelevel>True</linelevel>
+      <classes>
+        <class>
+          <classname>UIBUTTON</classname>
+        </class>
+      </classes>
+    </connection>
+    <connection>
+      <id>5002</id>
+      <facing>6</facing>
+      <connectionname>Keypad</connectionname>
+      <type>2</type>
+      <consumer>False</consumer>
       <audiosource>False</audiosource>
       <videosource>False</videosource>
       <linelevel>False</linelevel>
       <classes>
         <class>
-          <classname>UIBUTTON</classname>
+          <classname>KEYPAD</classname>
         </class>
       </classes>
     </connection>

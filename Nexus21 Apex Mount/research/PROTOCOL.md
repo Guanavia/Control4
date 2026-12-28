@@ -6,7 +6,7 @@
 
 | Request | Result | Evidence |
 |---|---|---|
-| `GET /api/status` | `{"STATUS":"OK","POSITION":""}` | Confirmed. Position was blank before any IP command had been accepted. |
+| `GET /api/status` | `{"STATUS":"OK","POSITION":""}` | Confirmed. Shown blank by PowerShell; raw value not seen, probably null. Still blank after moves. |
 | `POST /api/command` `{"COMMAND":"HOME"}` | moves to Home | Confirmed |
 | `POST /api/command` `{"COMMAND":"MEMORY POSITION 1"}` | moves to Memory 1 | Confirmed |
 | `POST /api/command` `{"COMMAND":"MEM1"}` | `{"STATUS":"ERROR","EXCEPTION":"Unknown Command!"}` | Confirmed |

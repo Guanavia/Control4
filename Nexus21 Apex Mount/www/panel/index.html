@@ -8,7 +8,6 @@ body{background:#14181d;color:#eef1f4;font-family:"Segoe UI",Roboto,Helvetica,Ar
 main{width:100%;max-width:520px}
 button{display:block;width:100%;min-height:60px;margin:0;border:1px solid #3a444f;border-radius:10px;background:#232a32;color:#eef1f4;font:600 18px/1.2 inherit;font-family:inherit;font-size:18px}
 button:active{background:#36414d}
-button.here{border-color:#6db3f2;background:#1f3a52}
 #row{display:-webkit-flex;display:flex;margin:12px -6px}
 #row button{margin:0 6px}
 #stop{background:#a3262c;border-color:#a3262c;min-height:72px}
@@ -38,10 +37,8 @@ function onDataToUi(value){
   if(!s)return;
   var bits=[];
   if(text(s.command)&&text(s.command)!=="None")bits.push(text(s.command));
-  if(text(s.position)&&text(s.position)!=="Not reported")bits.push("Position: "+text(s.position));
   if(text(s.connection)&&text(s.connection)!=="Online")bits.push(text(s.connection));
   info.textContent=bits.join(" \u00b7 ")||"Ready";
-  for(var i=0;i<buttons.length;i++)buttons[i].className=buttons[i].getAttribute("data-c")===text(s.place)?"here":"";
 }
 function onSendCommandError(m){info.textContent="Could not send: "+m;}
 function onSubscribeToDataToUiError(m){console.log(m);}
