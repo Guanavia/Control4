@@ -1,7 +1,7 @@
 # Nexus 21 Apex Mount (LensShift)
 
 Control4 DriverWorks driver for the Nexus 21 Apex motorized TV wall mount: IP or IR, auto
-discovery, an Experience button with a five-button panel, a virtual keypad for Composer, and keypad connections.
+discovery, an Experience button with a five-button panel, and keypad connections.
 
 - `driver.xml`, `driver.lua`: the driver
 - `www/panel/index.html`: the panel (Home, Memory 1-3, Stop)

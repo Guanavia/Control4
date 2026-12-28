@@ -1,6 +1,6 @@
 <devicedata>
   <name>Nexus 21 Apex Mount (LensShift)</name>
-  <version>6</version>
+  <version>7</version>
   <manufacturer>Nexus 21</manufacturer>
   <model>Apex Mount</model>
   <creator>David Woychek</creator>
@@ -16,9 +16,8 @@
     <category>Motorization</category>
   </composer_categories>
   <conditionals/>
-  <proxies qty="2">
+  <proxies qty="1">
     <proxy proxybindingid="5001" name="Apex Mount" primary="True" image_source="c4z" small_image="www/icons/device_sm.png" large_image="www/icons/device_lg.png">uibutton</proxy>
-    <proxy proxybindingid="5002" name="Apex Mount Keypad" image_source="c4z" small_image="www/icons/device_sm.png" large_image="www/icons/device_lg.png">keypad_proxy</proxy>
   </proxies>
   <events>
     <event>
@@ -249,18 +248,6 @@
     </actions>
   </config>
   <capabilities>
-    <has_leds>False</has_leds>
-    <leds_have_color>False</leds_have_color>
-    <push_release_support>True</push_release_support>
-    <click_support>True</click_support>
-    <multi_click_support>False</multi_click_support>
-    <fully_customizable>False</fully_customizable>
-    <engravable>False</engravable>
-    <custom_finishes>False</custom_finishes>
-    <button_behavior>False</button_behavior>
-    <led_behavior>False</led_behavior>
-    <rows>5</rows>
-    <columns>1</columns>
     <web_view_url proxybindingid="5001">controller://driver/lensshift_apex_mount/panel/index.html</web_view_url>
     <mobile_web_view_enabled>true</mobile_web_view_enabled>
     <navigator_display_option proxybindingid="5001">
@@ -375,21 +362,6 @@
       <classes>
         <class>
           <classname>UIBUTTON</classname>
-        </class>
-      </classes>
-    </connection>
-    <connection>
-      <id>5002</id>
-      <facing>6</facing>
-      <connectionname>Keypad</connectionname>
-      <type>2</type>
-      <consumer>False</consumer>
-      <audiosource>False</audiosource>
-      <videosource>False</videosource>
-      <linelevel>False</linelevel>
-      <classes>
-        <class>
-          <classname>KEYPAD</classname>
         </class>
       </classes>
     </connection>

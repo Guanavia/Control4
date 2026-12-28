@@ -4,21 +4,20 @@
 
 local VERSION = "@BUILD@"
 -- IR must be connection 2: id 1 is reserved for serial in a lua_gen driver.
-local IR_BINDING, KEYPAD, SSDP_BINDING, SSDP_PORT = 2, 5002, 6001, 1900
+local IR_BINDING, SSDP_BINDING, SSDP_PORT = 2, 6001, 1900
 local SSDP_ADDRESS = "239.255.255.250"
 local SSDP_TARGET = "urn:Nexus21:service:basicevent:1"
 
--- word: sent over IP. ir: code id in driver.xml. link: keypad connection. button: id on the
--- built-in keypad. sent: event id.
+-- word: sent over IP. ir: code id in driver.xml. link: keypad connection. sent: event id.
 local COMMANDS = {
-  ["Home"]              = { word = "HOME",              ir = 1000, link = 301, button = 0, sent = 8 },
-  ["Memory Position 1"] = { word = "MEMORY POSITION 1", ir = 11,   link = 302, button = 1, sent = 9 },
-  ["Memory Position 2"] = { word = "MEMORY POSITION 2", ir = 12,   link = 303, button = 2, sent = 10 },
-  ["Memory Position 3"] = { word = "MEMORY POSITION 3", ir = 13,   link = 304, button = 3, sent = 11 },
-  ["Stop"]              = { word = "STOP",              ir = 2,    link = 305, button = 4, sent = 12 },
+  ["Home"]              = { word = "HOME",              ir = 1000, link = 301, sent = 8 },
+  ["Memory Position 1"] = { word = "MEMORY POSITION 1", ir = 11,   link = 302, sent = 9 },
+  ["Memory Position 2"] = { word = "MEMORY POSITION 2", ir = 12,   link = 303, sent = 10 },
+  ["Memory Position 3"] = { word = "MEMORY POSITION 3", ir = 13,   link = 304, sent = 11 },
+  ["Stop"]              = { word = "STOP",              ir = 2,    link = 305, sent = 12 },
 }
-local BY_LINK, BY_BUTTON = {}, {}
-for name, c in pairs(COMMANDS) do BY_LINK[c.link] = name; BY_BUTTON[c.button] = name end
+local BY_LINK = {}
+for name, c in pairs(COMMANDS) do BY_LINK[c.link] = name end
 
 local EVENT_ACCEPTED, EVENT_FAILED = 1, 2
 local LED_ON, LED_OFF = "0000ff", "000000"
@@ -32,7 +31,7 @@ local gMisses, gGeneration = 0, 0
 local gPushed = {}
 
 -- Debug Mode levels: 1 Basic (what happened), 2 Detailed (each step and why), 3 Raw (every byte).
-local LEVELS = { ["Print - Basic"] = 1, ["Print - Detailed"] = 2, ["Print - Raw"] = 3, ["Print"] = 2 }
+local LEVELS = { ["Print - Basic"] = 1, ["Print - Detailed"] = 2, ["Print - Raw"] = 3 }
 
 local function say(msg) print("[Apex " .. os.date("%H:%M:%S") .. "] " .. msg) end
 
@@ -309,12 +308,13 @@ function OnConnectionStatusChanged(idBinding, nPort, strStatus)
   for _ = 1, 3 do C4:SendToNetwork(SSDP_BINDING, SSDP_PORT, packet) end
 end
 
-function ReceivedFromNetwork(idBinding, nPort, strData)
+function ReceivedFromNetwork(idBinding, nPort, strData, strFrom)
   if idBinding ~= SSDP_BINDING or not gScan then return end
   dbg(3, "discovery reply: " .. strData:gsub("%c+", " | "))
   if not strData:lower():find("nexus21", 1, true) then return end
   gScan.ssdp = gScan.ssdp + 1
   local ip = strData:match("[Ll][Oo][Cc][Aa][Tt][Ii][Oo][Nn]:%s*[Hh][Tt][Tt][Pp]://(%d+%.%d+%.%d+%.%d+)")
+    or tostring(strFrom or ""):match("%d+%.%d+%.%d+%.%d+")     -- sender, given from OS 4.0
   dbg(2, "Nexus 21 device announced itself at " .. tostring(ip))
   if ip then check(gScan, ip, 5) end
 end
@@ -394,18 +394,9 @@ local function press(key, name, action)
 end
 
 local LINK_ACTIONS = { DO_PUSH = "push", DO_CLICK = "click" }
-local KEYPAD_ACTIONS = { [1] = "push", [2] = "click" }
 
-function ReceivedFromProxy(idBinding, strCommand, tParams)
+function ReceivedFromProxy(idBinding, strCommand)
   dbg(3, "from connection " .. tostring(idBinding) .. ": " .. tostring(strCommand))
-  if idBinding == KEYPAD then
-    if strCommand ~= "KEYPAD_BUTTON_ACTION" then return end
-    local id, action = tonumber(tParams.BUTTON_ID), tonumber(tParams.ACTION)
-    local name = BY_BUTTON[id]
-    if not name then return end
-    C4:SendToProxy(KEYPAD, "KEYPAD_BUTTON_ACTION", { BUTTON_ID = id, ACTION = action }, "NOTIFY")
-    return press("keypad" .. id, name, KEYPAD_ACTIONS[action])
-  end
   local name = BY_LINK[idBinding]
   if not name then return end               -- opening the panel (SELECT) must never move the mount
   if strCommand == "REQUEST_BUTTON_COLORS" then
@@ -413,15 +404,6 @@ function ReceivedFromProxy(idBinding, strCommand, tParams)
     return C4:SendToProxy(idBinding, "MATCH_LED_STATE", { STATE = false })
   end
   press(idBinding, name, LINK_ACTIONS[strCommand])
-end
-
-local function addKeypadButtons()
-  for id = 0, 4 do
-    local name = BY_BUTTON[id]
-    C4:SendToProxy(KEYPAD, "NEW_KEYPAD_BUTTON", { BUTTON_ID = id, NAME = name,
-      ENGRAVING = (name:gsub("Memory Position", "Memory")), SLOTS = 1,
-      ON_COLOR = LED_ON, OFF_COLOR = LED_OFF, LOCK_COLORS = true }, "NOTIFY")
-  end
 end
 
 ---------------------------------------------------------------- Settings and startup
@@ -487,7 +469,12 @@ function OnDriverLateInit()
   show("Driver Version", VERSION)
   C4:ErrorLog("Nexus 21 Apex Mount (LensShift) " .. VERSION .. " loaded")
   C4:CreateNetworkConnection(SSDP_BINDING, SSDP_ADDRESS)
-  addKeypadButtons()
+  -- An update can leave a value the list no longer offers. Composer then shows "Off" while the old
+  -- value stays in force, so put it back to a real choice.
+  if Properties["Debug Mode"] ~= "Off" and not LEVELS[Properties["Debug Mode"]] then
+    C4:UpdateProperty("Debug Mode", "Off")
+    Properties["Debug Mode"] = "Off"
+  end
   updateList()
   applySettings()
 end
