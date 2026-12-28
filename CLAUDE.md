@@ -999,6 +999,12 @@ Integra CDC-3.4 6-disc CD changer: disc changer proxy, RS-232 two-way (Onkyo's v
 unit `!4`, found on Remote Central) or IR (Control4's 55 codes), analog/coax/optical outputs,
 CD-Text and per-slot status. Findings, decisions and bench checklist: `integra_cdc3.4/CLAUDE.md`.
 
+### Nexus21 Apex Mount — OPEN, v0.1.0 (2026-12-28, offline-tested only, NOT yet on hardware)
+Nexus 21 Apex motorized TV wall mount: IP (local HTTP API) or IR, SSDP + subnet auto discovery with a
+manual address, one `uibutton` with a five-button web panel, keypad connections. Replaces Chowmain's
+driver, which failed on Dave's mount. Protocol, decisions and bench checklist:
+`Nexus21 Apex Mount/CLAUDE.md`.
+
 ### sonoff_snzb02p — CLOSED, no custom driver (research-only folder)
 Original goal: get a Sonoff SNZB-02P temperature/humidity/battery sensor into Control4 for
 dashboards, programmable threshold notifications, and history over time.
