@@ -1,0 +1,82 @@
+{
+  "_type": "export",
+  "__export_format": 4,
+  "__export_date": "2026-12-28T20:40:00.000Z",
+  "__export_source": "insomnia.desktop.app:v2023.5.8",
+  "resources": [
+    {
+      "_id": "wrk_nexus21apex0001",
+      "_type": "workspace",
+      "parentId": null,
+      "created": 1798490400000,
+      "modified": 1798490400000,
+      "name": "Nexus 21 Apex Mount",
+      "description": "Direct IP test commands for the mount at 192.168.1.86",
+      "scope": "collection"
+    },
+    {
+      "_id": "req_nexus21status01",
+      "_type": "request",
+      "parentId": "wrk_nexus21apex0001",
+      "created": 1798490400001,
+      "modified": 1798490400001,
+      "name": "1 - Status (no movement)",
+      "description": "",
+      "method": "GET",
+      "url": "http://192.168.1.86/api/status",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {},
+      "metaSortKey": -400
+    },
+    {
+      "_id": "req_nexus21home0001",
+      "_type": "request",
+      "parentId": "wrk_nexus21apex0001",
+      "created": 1798490400002,
+      "modified": 1798490400002,
+      "name": "2 - Home (sends MEM1)",
+      "description": "",
+      "method": "POST",
+      "url": "http://192.168.1.86/api/command",
+      "body": { "mimeType": "application/json", "text": "{\"COMMAND\":\"MEM1\"}" },
+      "parameters": [],
+      "headers": [{ "name": "Content-Type", "value": "application/json" }],
+      "authentication": {},
+      "metaSortKey": -300
+    },
+    {
+      "_id": "req_nexus21memory01",
+      "_type": "request",
+      "parentId": "wrk_nexus21apex0001",
+      "created": 1798490400003,
+      "modified": 1798490400003,
+      "name": "3 - Memory 1 (sends MEM2)",
+      "description": "",
+      "method": "POST",
+      "url": "http://192.168.1.86/api/command",
+      "body": { "mimeType": "application/json", "text": "{\"COMMAND\":\"MEM2\"}" },
+      "parameters": [],
+      "headers": [{ "name": "Content-Type", "value": "application/json" }],
+      "authentication": {},
+      "metaSortKey": -200
+    },
+    {
+      "_id": "req_nexus21memory02",
+      "_type": "request",
+      "parentId": "wrk_nexus21apex0001",
+      "created": 1798490400004,
+      "modified": 1798490400004,
+      "name": "4 - Memory 2 (sends MEM3)",
+      "description": "",
+      "method": "POST",
+      "url": "http://192.168.1.86/api/command",
+      "body": { "mimeType": "application/json", "text": "{\"COMMAND\":\"MEM3\"}" },
+      "parameters": [],
+      "headers": [{ "name": "Content-Type", "value": "application/json" }],
+      "authentication": {},
+      "metaSortKey": -100
+    }
+  ]
+}

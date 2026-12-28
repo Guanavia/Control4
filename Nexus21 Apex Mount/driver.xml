@@ -1,0 +1,398 @@
+<devicedata>
+  <name>Nexus 21 Apex Mount (LensShift)</name>
+  <version>3</version>
+  <manufacturer>Nexus 21</manufacturer>
+  <model>Apex Mount</model>
+  <creator>David Woychek</creator>
+  <small image_source="c4z">www/icons/device_sm.png</small>
+  <large image_source="c4z">www/icons/device_lg.png</large>
+  <control>lua_gen</control>
+  <driver>DriverWorks</driver>
+  <copyright>Copyright 2026 David Woychek / Property Renewal Co, LLC dba LensShift Technologies. All rights reserved.</copyright>
+  <created>12/28/2026 3:00:00 PM</created>
+  <modified>12/28/2026 3:30:00 PM</modified>
+  <minimum_os_version>3.3.0</minimum_os_version>
+  <composer_categories>
+    <category>Motorization</category>
+  </composer_categories>
+  <conditionals/>
+  <proxies qty="1">
+    <proxy proxybindingid="5001" name="Apex Mount" primary="True" image_source="c4z" small_image="www/icons/device_sm.png" large_image="www/icons/device_lg.png">uibutton</proxy>
+  </proxies>
+  <events>
+    <event>
+      <id>1</id>
+      <name>Command Accepted</name>
+      <description>NAME accepted a command (IP only)</description>
+    </event>
+    <event>
+      <id>2</id>
+      <name>Command Failed</name>
+      <description>NAME did not accept a command (IP only)</description>
+    </event>
+    <event>
+      <id>3</id>
+      <name>Position Changed</name>
+      <description>NAME reported a new position (IP only)</description>
+    </event>
+    <event>
+      <id>4</id>
+      <name>Reached Home</name>
+      <description>NAME reached Home (IP only)</description>
+    </event>
+    <event>
+      <id>5</id>
+      <name>Reached Memory Position 1</name>
+      <description>NAME reached Memory Position 1 (IP only)</description>
+    </event>
+    <event>
+      <id>6</id>
+      <name>Reached Memory Position 2</name>
+      <description>NAME reached Memory Position 2 (IP only)</description>
+    </event>
+    <event>
+      <id>7</id>
+      <name>Reached Memory Position 3</name>
+      <description>NAME reached Memory Position 3 (IP only)</description>
+    </event>
+    <event>
+      <id>8</id>
+      <name>Home Command Sent</name>
+      <description>NAME was sent the Home command</description>
+    </event>
+    <event>
+      <id>9</id>
+      <name>Memory Position 1 Command Sent</name>
+      <description>NAME was sent the Memory Position 1 command</description>
+    </event>
+    <event>
+      <id>10</id>
+      <name>Memory Position 2 Command Sent</name>
+      <description>NAME was sent the Memory Position 2 command</description>
+    </event>
+    <event>
+      <id>11</id>
+      <name>Memory Position 3 Command Sent</name>
+      <description>NAME was sent the Memory Position 3 command</description>
+    </event>
+    <event>
+      <id>12</id>
+      <name>Stop Command Sent</name>
+      <description>NAME was sent the Stop command</description>
+    </event>
+  </events>
+  <config>
+    <irsection>
+      <ircodes>
+        <ircode verified="False" controlrating="0">
+          <id>1000</id>
+          <name>Home</name>
+          <transmit>PULSE</transmit>
+          <repeatcount>3</repeatcount>
+          <delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0158 00ab 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 003f 0016 003f 0016 003f 0016 003f 0016 003f 0016 003f 0016 003f 0016 003f 0016 003f 0016 0015 0016 003f 0016 0015 0016 0015 0016 0015 0016 003f 0016 0015 0016 0015 0016 003f 0016 0015 0016 003f 0016 003f 0016 003f 0016 0015 0016 003f 0016 05e6 0157 0055 0016 0e3a</pattern>
+          <altpattern/>
+        </ircode>
+        <ircode verified="False" controlrating="0">
+          <id>13</id>
+          <name>Memory Position 3</name>
+          <transmit>PULSE</transmit>
+          <repeatcount>3</repeatcount>
+          <delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0158 00ab 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 003f 0016 003f 0016 003f 0016 003f 0016 003f 0016 003f 0016 003f 0016 003f 0016 003f 0016 0015 0016 0015 0016 003f 0016 003f 0016 0015 0016 0015 0016 0015 0016 0015 0016 003f 0016 003f 0016 0015 0016 0015 0016 003f 0016 003f 0016 003f 0016 05e5 0157 0055 0016 0e37</pattern>
+          <altpattern/>
+        </ircode>
+        <ircode verified="False" controlrating="0">
+          <id>12</id>
+          <name>Memory Position 2</name>
+          <transmit>PULSE</transmit>
+          <repeatcount>3</repeatcount>
+          <delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0158 00ab 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 003f 0016 003f 0016 003f 0016 003f 0016 003f 0016 003f 0016 003f 0016 003f 0016 0015 0016 003f 0016 0015 0016 003f 0016 003f 0016 0015 0016 003f 0016 0015 0016 003f 0016 0015 0016 003f 0016 0015 0016 0015 0016 003f 0016 0015 0016 003f 0016 05e6 0157 0055 0016 0e3a</pattern>
+          <altpattern/>
+        </ircode>
+        <ircode verified="False" controlrating="0">
+          <id>11</id>
+          <name>Memory Position 1</name>
+          <transmit>PULSE</transmit>
+          <repeatcount>3</repeatcount>
+          <delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0158 00ab 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 003f 0016 003f 0016 003f 0016 003f 0016 003f 0016 003f 0016 003f 0016 003f 0016 003f 0016 003f 0016 003f 0016 0015 0016 0015 0016 0015 0016 003f 0016 0015 0016 0015 0016 0015 0016 0015 0016 003f 0016 003f 0016 003f 0016 0015 0016 003f 0016 05e6 0157 0055 0016 0e38</pattern>
+          <altpattern/>
+        </ircode>
+        <ircode verified="False" controlrating="0">
+          <id>2</id>
+          <name>Stop</name>
+          <transmit>PULSE</transmit>
+          <repeatcount>3</repeatcount>
+          <delayafter>0</delayafter>
+          <pattern>0000 006c 0022 0002 0158 00ab 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 003f 0016 003f 0016 003f 0016 003f 0016 003f 0016 003f 0016 003f 0016 003f 0016 003f 0016 0015 0016 0015 0016 003f 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 003f 0016 003f 0016 0015 0016 003f 0016 003f 0016 003f 0016 003f 0016 05e6 0157 0055 0016 0e38</pattern>
+          <altpattern/>
+        </ircode>
+      </ircodes>
+      <ircodemacros/>
+    </irsection>
+    <script file="driver.lua" jit="1"/>
+    <documentation file="www/documentation/index.html"/>
+    <properties>
+      <property>
+        <name>Control Method</name>
+        <type>LIST</type>
+        <items>
+          <item>IP</item>
+          <item>IR</item>
+        </items>
+        <default>IP</default>
+        <readonly>false</readonly>
+      </property>
+      <property>
+        <name>Address Mode</name>
+        <type>LIST</type>
+        <items>
+          <item>Auto Discovery</item>
+          <item>Manual</item>
+        </items>
+        <default>Auto Discovery</default>
+        <readonly>false</readonly>
+      </property>
+      <property>
+        <name>Discovered Mounts</name>
+        <type>DYNAMIC_LIST</type>
+        <items>
+          <item>Select a mount</item>
+        </items>
+        <default>Select a mount</default>
+        <readonly>false</readonly>
+      </property>
+      <property>
+        <name>Manual IP Address</name>
+        <type>STRING</type>
+        <default>192.168.1.86</default>
+        <readonly>false</readonly>
+      </property>
+      <property>
+        <name>Mount Address</name>
+        <type>STRING</type>
+        <default>None</default>
+        <readonly>true</readonly>
+      </property>
+      <property>
+        <name>Connection Status</name>
+        <type>STRING</type>
+        <default>Not checked yet</default>
+        <readonly>true</readonly>
+      </property>
+      <property>
+        <name>Last Command</name>
+        <type>STRING</type>
+        <default>None</default>
+        <readonly>true</readonly>
+      </property>
+      <property>
+        <name>Last Position</name>
+        <type>STRING</type>
+        <default>Not reported</default>
+        <readonly>true</readonly>
+      </property>
+      <property>
+        <name>Status Poll Seconds</name>
+        <type>LIST</type>
+        <items>
+          <item>Off</item>
+          <item>10</item>
+          <item>30</item>
+          <item>60</item>
+        </items>
+        <default>30</default>
+        <readonly>false</readonly>
+      </property>
+      <property>
+        <name>Debug Mode</name>
+        <type>LIST</type>
+        <items>
+          <item>Off</item>
+          <item>Print</item>
+        </items>
+        <default>Off</default>
+        <readonly>false</readonly>
+      </property>
+      <property>
+        <name>Driver Version</name>
+        <type>STRING</type>
+        <default>@BUILD@</default>
+        <readonly>true</readonly>
+      </property>
+    </properties>
+    <commands>
+      <command>
+        <name>Home</name>
+        <description>Send NAME the Home command</description>
+      </command>
+      <command>
+        <name>Memory Position 1</name>
+        <description>Send NAME the Memory Position 1 command</description>
+      </command>
+      <command>
+        <name>Memory Position 2</name>
+        <description>Send NAME the Memory Position 2 command</description>
+      </command>
+      <command>
+        <name>Memory Position 3</name>
+        <description>Send NAME the Memory Position 3 command</description>
+      </command>
+      <command>
+        <name>Stop</name>
+        <description>Send NAME the Stop command</description>
+      </command>
+    </commands>
+    <actions>
+      <action>
+        <name>Find Mounts</name>
+        <command>Find Mounts</command>
+      </action>
+      <action>
+        <name>Check Status</name>
+        <command>Check Status</command>
+      </action>
+      <action>
+        <name>Home</name>
+        <command>Home</command>
+      </action>
+      <action>
+        <name>Memory Position 1</name>
+        <command>Memory Position 1</command>
+      </action>
+      <action>
+        <name>Memory Position 2</name>
+        <command>Memory Position 2</command>
+      </action>
+      <action>
+        <name>Memory Position 3</name>
+        <command>Memory Position 3</command>
+      </action>
+      <action>
+        <name>Stop</name>
+        <command>Stop</command>
+      </action>
+    </actions>
+  </config>
+  <capabilities>
+    <web_view_url proxybindingid="5001">controller://driver/lensshift_apex_mount/panel/index.html</web_view_url>
+    <mobile_web_view_enabled>true</mobile_web_view_enabled>
+    <navigator_display_option proxybindingid="5001">
+      <display_icons>
+        <Icon height="70" width="70">controller://driver/lensshift_apex_mount/icons/mount_70.png</Icon>
+        <Icon height="90" width="90">controller://driver/lensshift_apex_mount/icons/mount_90.png</Icon>
+        <Icon height="300" width="300">controller://driver/lensshift_apex_mount/icons/mount_300.png</Icon>
+        <Icon height="512" width="512">controller://driver/lensshift_apex_mount/icons/mount_512.png</Icon>
+      </display_icons>
+    </navigator_display_option>
+  </capabilities>
+  <connections>
+    <connection>
+      <id>2</id>
+      <facing>1</facing>
+      <connectionname>IR Output</connectionname>
+      <type>1</type>
+      <consumer>True</consumer>
+      <audiosource>False</audiosource>
+      <videosource>False</videosource>
+      <linelevel>True</linelevel>
+      <classes>
+        <class>
+          <classname>IR_OUT</classname>
+        </class>
+      </classes>
+    </connection>
+    <connection>
+      <id>301</id>
+      <facing>6</facing>
+      <connectionname>Home Button</connectionname>
+      <type>1</type>
+      <consumer>False</consumer>
+      <audiosource>False</audiosource>
+      <videosource>False</videosource>
+      <linelevel>True</linelevel>
+      <classes>
+        <class>
+          <classname>BUTTON_LINK</classname>
+        </class>
+      </classes>
+    </connection>
+    <connection>
+      <id>302</id>
+      <facing>6</facing>
+      <connectionname>Memory Position 1 Button</connectionname>
+      <type>1</type>
+      <consumer>False</consumer>
+      <audiosource>False</audiosource>
+      <videosource>False</videosource>
+      <linelevel>True</linelevel>
+      <classes>
+        <class>
+          <classname>BUTTON_LINK</classname>
+        </class>
+      </classes>
+    </connection>
+    <connection>
+      <id>303</id>
+      <facing>6</facing>
+      <connectionname>Memory Position 2 Button</connectionname>
+      <type>1</type>
+      <consumer>False</consumer>
+      <audiosource>False</audiosource>
+      <videosource>False</videosource>
+      <linelevel>True</linelevel>
+      <classes>
+        <class>
+          <classname>BUTTON_LINK</classname>
+        </class>
+      </classes>
+    </connection>
+    <connection>
+      <id>304</id>
+      <facing>6</facing>
+      <connectionname>Memory Position 3 Button</connectionname>
+      <type>1</type>
+      <consumer>False</consumer>
+      <audiosource>False</audiosource>
+      <videosource>False</videosource>
+      <linelevel>True</linelevel>
+      <classes>
+        <class>
+          <classname>BUTTON_LINK</classname>
+        </class>
+      </classes>
+    </connection>
+    <connection>
+      <id>305</id>
+      <facing>6</facing>
+      <connectionname>Stop Button</connectionname>
+      <type>1</type>
+      <consumer>False</consumer>
+      <audiosource>False</audiosource>
+      <videosource>False</videosource>
+      <linelevel>True</linelevel>
+      <classes>
+        <class>
+          <classname>BUTTON_LINK</classname>
+        </class>
+      </classes>
+    </connection>
+    <connection>
+      <id>5001</id>
+      <facing>6</facing>
+      <connectionname>UIBUTTON</connectionname>
+      <type>2</type>
+      <consumer>False</consumer>
+      <audiosource>False</audiosource>
+      <videosource>False</videosource>
+      <linelevel>False</linelevel>
+      <classes>
+        <class>
+          <classname>UIBUTTON</classname>
+        </class>
+      </classes>
+    </connection>
+  </connections>
+</devicedata>

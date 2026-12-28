@@ -1,0 +1,10 @@
+<html><body><h1>Nexus 21 Apex Mount (LensShift)</h1>
+<p>Controls a Nexus 21 Apex motorized TV mount by IP or IR. A LensShift driver by David Woychek / Property Renewal Co, LLC dba LensShift Technologies, not made or supported by Nexus 21 or Chowmain. Keep the file name lensshift_apex_mount.c4z: the control panel depends on it.</p>
+<h2>IP setup</h2><ol><li>Leave Control Method on IP and Address Mode on Auto Discovery. The driver searches the controller's subnet; allow up to a minute.</li>
+<li>If more than one mount is found, pick yours in Discovered Mounts. The driver never switches to a different mount by itself.</li>
+<li>If none is found, set Address Mode to Manual and enter Manual IP Address. Reserve that address on the router.</li>
+<li>Clear the area, then test Home, Stop and the memory positions from the Actions tab.</li></ol>
+<h2>IR setup</h2><ol><li>Bind IR Output to an emitter in Connections.</li><li>Set Control Method to IR. IR is one-way: there is no confirmation, position or Reached event.</li></ol>
+<h2>Adding it to a room</h2><p>Room properties, Navigator: show Apex Mount in the menu you want, then Refresh Navigators. Tapping it opens the panel; opening the panel never moves the mount.</p>
+<h2>Keypads</h2><p>Bind the Home, Memory Position 1-3 and Stop Button connections to keypad buttons. LEDs light when the mount reports that position.</p>
+<h2>Troubleshooting</h2><p>Set Debug Mode to Print to see requests and replies in the Lua tab. Nothing is logged to file.</p></body></html>
