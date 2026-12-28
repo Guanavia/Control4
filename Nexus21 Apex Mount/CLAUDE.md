@@ -1,6 +1,6 @@
 # Nexus 21 Apex Mount (LensShift)
 
-**Status: v0.9.0 (2026-12-28), PARKED BY DAVE'S CALL.** Works on his controller. It stays at 0.9 because
+**Status: v0.9.1 (2026-12-28), PARKED BY DAVE'S CALL.** Works on his controller. It stays at 0.9 because
 part of it was never tested on real equipment; whoever tests the rest can take it to 1.0.0. The tested
 and untested lists are in `www/documentation/index.html` ("What has been tested"): keep them current.
 Protocol facts: `research/PROTOCOL.md`.
@@ -62,7 +62,8 @@ Chowmain code or files are used or stored here.
 - [ ] Home, Stop and Memory 1-3 from Actions, programming and a bound keypad
 - [x] Button appears in the Watch menu and works (build 8)
 - [ ] Panel checked on both a touchscreen and the mobile app (2026-12-28: button appears in the phone app; panel buttons there not confirmed)
-- [ ] Halo remote: the button does NOT appear (Dave, 2026-12-28). Likely cause, not proven: `web_view_url` needs a browser and the Halo has none (c4forums topic 42074). Options: program Halo custom buttons to the driver's commands, or add extra `uibutton` proxies without a web view, one per command (structural change, restarts Director; untested that these show on Halo)
+- [ ] Halo remote: the button does NOT appear (Dave, 2026-12-28). Likely cause, not proven: `web_view_url` needs a browser and the Halo has none (c4forums topic 42074). 0.9.1 adds five one-touch `uibutton` proxies without a web view (5002-5006: Home, Memory 1-3, Stop; SELECT sends the command). Fallback: Halo custom buttons programmed to the driver's commands
+- [ ] One-touch buttons: do they show on the Halo, does one tap send one command, and do they start hidden in the room menus? Dave: no big deal if the Halo still won't show them
 - [x] Our icon shows on a freshly added instance (build 10)
 - [x] Network name shows next to the address (build 10)
 - [x] Stop (Dave, 2026-12-28)

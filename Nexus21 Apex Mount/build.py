@@ -37,7 +37,7 @@ for ref in re.findall(rb"controller://driver/([^<\s]+)", files["driver.xml"]):
     assert pkg == NAME and "www/" + path in files, "bad path in driver.xml: " + ref.decode()
 
 icons = re.findall(rb'(?:_image="|image_source="c4z">)(icons/[^"<]+)', files["driver.xml"])
-assert len(icons) == 4 and all("www/" + i.decode() in files for i in icons), "Composer icon paths start below www/"
+assert len(icons) == 14 and all("www/" + i.decode() in files for i in icons), "Composer icon paths start below www/"
 
 product = read("VERSION").decode().strip()
 number = int(VERSION_TAG.search(files["driver.xml"]).group(1))

@@ -7,7 +7,7 @@ Then run build.py. This repo is public: only commit artwork you have permission 
 """
 import os
 import sys
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "www", "icons")
 WHITE, TILE = (255, 255, 255, 255), (43, 62, 84, 255)
@@ -36,7 +36,28 @@ def icon(size, name, color=WHITE):
     im.resize((size, size), Image.LANCZOS).save(os.path.join(OUT, name), dpi=(96, 96))   # Composer needs 96 DPI
 
 
+
+def button(size, kind):
+    """One-touch buttons: a house, a memory number, or a stop square. Always drawn."""
+    im = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((0, 0, 1023, 1023), 180, fill=TILE)
+    if kind == "home":
+        d.polygon([(512, 200), (860, 520), (164, 520)], fill=WHITE)
+        d.rectangle((270, 500, 754, 820), fill=WHITE)
+        d.rectangle((442, 610, 582, 820), fill=TILE)
+    elif kind == "stop":
+        d.rounded_rectangle((270, 270, 754, 754), 50, fill=WHITE)
+    else:
+        d.rounded_rectangle((150, 200, 874, 824), 60, outline=WHITE, width=52)
+        d.text((512, 512), kind[-1], font=ImageFont.load_default(size=480), fill=WHITE, anchor="mm",
+               stroke_width=14, stroke_fill=WHITE)
+    im.resize((size, size), Image.LANCZOS).save(os.path.join(OUT, "%s_%d.png" % (kind, size)), dpi=(96, 96))
+
+
 for n in (70, 90, 300, 512, 1024):
     icon(n, "mount_%d.png" % n)
+    for kind in ("home", "mem1", "mem2", "mem3", "stop"):
+        button(n, kind)
 icon(16, "device_sm.png")
 icon(32, "device_lg.png")

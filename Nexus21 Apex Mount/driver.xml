@@ -1,6 +1,6 @@
 <devicedata>
   <name>Nexus 21 Apex Mount (LensShift)</name>
-  <version>12</version>
+  <version>13</version>
   <manufacturer>Nexus 21</manufacturer>
   <model>Apex Mount</model>
   <creator>David Woychek</creator>
@@ -16,8 +16,13 @@
     <category>Motorization</category>
   </composer_categories>
   <conditionals/>
-  <proxies qty="1">
+  <proxies qty="6">
     <proxy proxybindingid="5001" name="Apex Mount" primary="True" image_source="c4z" small_image="icons/device_sm.png" large_image="icons/device_lg.png">uibutton</proxy>
+    <proxy proxybindingid="5002" name="Apex Home" image_source="c4z" small_image="icons/device_sm.png" large_image="icons/device_lg.png">uibutton</proxy>
+    <proxy proxybindingid="5003" name="Apex Memory 1" image_source="c4z" small_image="icons/device_sm.png" large_image="icons/device_lg.png">uibutton</proxy>
+    <proxy proxybindingid="5004" name="Apex Memory 2" image_source="c4z" small_image="icons/device_sm.png" large_image="icons/device_lg.png">uibutton</proxy>
+    <proxy proxybindingid="5005" name="Apex Memory 3" image_source="c4z" small_image="icons/device_sm.png" large_image="icons/device_lg.png">uibutton</proxy>
+    <proxy proxybindingid="5006" name="Apex Stop" image_source="c4z" small_image="icons/device_sm.png" large_image="icons/device_lg.png">uibutton</proxy>
   </proxies>
   <events>
     <event>
@@ -259,6 +264,51 @@
         <Icon height="512" width="512">controller://driver/lensshift_apex_mount/icons/mount_512.png</Icon>
       </display_icons>
     </navigator_display_option>
+    <navigator_display_option proxybindingid="5002">
+      <display_icons>
+        <Icon height="70" width="70">controller://driver/lensshift_apex_mount/icons/home_70.png</Icon>
+        <Icon height="90" width="90">controller://driver/lensshift_apex_mount/icons/home_90.png</Icon>
+        <Icon height="300" width="300">controller://driver/lensshift_apex_mount/icons/home_300.png</Icon>
+        <Icon height="1024" width="1024">controller://driver/lensshift_apex_mount/icons/home_1024.png</Icon>
+        <Icon height="512" width="512">controller://driver/lensshift_apex_mount/icons/home_512.png</Icon>
+      </display_icons>
+    </navigator_display_option>
+    <navigator_display_option proxybindingid="5003">
+      <display_icons>
+        <Icon height="70" width="70">controller://driver/lensshift_apex_mount/icons/mem1_70.png</Icon>
+        <Icon height="90" width="90">controller://driver/lensshift_apex_mount/icons/mem1_90.png</Icon>
+        <Icon height="300" width="300">controller://driver/lensshift_apex_mount/icons/mem1_300.png</Icon>
+        <Icon height="1024" width="1024">controller://driver/lensshift_apex_mount/icons/mem1_1024.png</Icon>
+        <Icon height="512" width="512">controller://driver/lensshift_apex_mount/icons/mem1_512.png</Icon>
+      </display_icons>
+    </navigator_display_option>
+    <navigator_display_option proxybindingid="5004">
+      <display_icons>
+        <Icon height="70" width="70">controller://driver/lensshift_apex_mount/icons/mem2_70.png</Icon>
+        <Icon height="90" width="90">controller://driver/lensshift_apex_mount/icons/mem2_90.png</Icon>
+        <Icon height="300" width="300">controller://driver/lensshift_apex_mount/icons/mem2_300.png</Icon>
+        <Icon height="1024" width="1024">controller://driver/lensshift_apex_mount/icons/mem2_1024.png</Icon>
+        <Icon height="512" width="512">controller://driver/lensshift_apex_mount/icons/mem2_512.png</Icon>
+      </display_icons>
+    </navigator_display_option>
+    <navigator_display_option proxybindingid="5005">
+      <display_icons>
+        <Icon height="70" width="70">controller://driver/lensshift_apex_mount/icons/mem3_70.png</Icon>
+        <Icon height="90" width="90">controller://driver/lensshift_apex_mount/icons/mem3_90.png</Icon>
+        <Icon height="300" width="300">controller://driver/lensshift_apex_mount/icons/mem3_300.png</Icon>
+        <Icon height="1024" width="1024">controller://driver/lensshift_apex_mount/icons/mem3_1024.png</Icon>
+        <Icon height="512" width="512">controller://driver/lensshift_apex_mount/icons/mem3_512.png</Icon>
+      </display_icons>
+    </navigator_display_option>
+    <navigator_display_option proxybindingid="5006">
+      <display_icons>
+        <Icon height="70" width="70">controller://driver/lensshift_apex_mount/icons/stop_70.png</Icon>
+        <Icon height="90" width="90">controller://driver/lensshift_apex_mount/icons/stop_90.png</Icon>
+        <Icon height="300" width="300">controller://driver/lensshift_apex_mount/icons/stop_300.png</Icon>
+        <Icon height="1024" width="1024">controller://driver/lensshift_apex_mount/icons/stop_1024.png</Icon>
+        <Icon height="512" width="512">controller://driver/lensshift_apex_mount/icons/stop_512.png</Icon>
+      </display_icons>
+    </navigator_display_option>
   </capabilities>
   <connections>
     <connection>
@@ -355,6 +405,81 @@
       <id>5001</id>
       <facing>6</facing>
       <connectionname>UIBUTTON</connectionname>
+      <type>2</type>
+      <consumer>False</consumer>
+      <audiosource>True</audiosource>
+      <videosource>True</videosource>
+      <linelevel>True</linelevel>
+      <classes>
+        <class>
+          <classname>UIBUTTON</classname>
+        </class>
+      </classes>
+    </connection>
+    <connection>
+      <id>5002</id>
+      <facing>6</facing>
+      <connectionname>Apex Home</connectionname>
+      <type>2</type>
+      <consumer>False</consumer>
+      <audiosource>True</audiosource>
+      <videosource>True</videosource>
+      <linelevel>True</linelevel>
+      <classes>
+        <class>
+          <classname>UIBUTTON</classname>
+        </class>
+      </classes>
+    </connection>
+    <connection>
+      <id>5003</id>
+      <facing>6</facing>
+      <connectionname>Apex Memory 1</connectionname>
+      <type>2</type>
+      <consumer>False</consumer>
+      <audiosource>True</audiosource>
+      <videosource>True</videosource>
+      <linelevel>True</linelevel>
+      <classes>
+        <class>
+          <classname>UIBUTTON</classname>
+        </class>
+      </classes>
+    </connection>
+    <connection>
+      <id>5004</id>
+      <facing>6</facing>
+      <connectionname>Apex Memory 2</connectionname>
+      <type>2</type>
+      <consumer>False</consumer>
+      <audiosource>True</audiosource>
+      <videosource>True</videosource>
+      <linelevel>True</linelevel>
+      <classes>
+        <class>
+          <classname>UIBUTTON</classname>
+        </class>
+      </classes>
+    </connection>
+    <connection>
+      <id>5005</id>
+      <facing>6</facing>
+      <connectionname>Apex Memory 3</connectionname>
+      <type>2</type>
+      <consumer>False</consumer>
+      <audiosource>True</audiosource>
+      <videosource>True</videosource>
+      <linelevel>True</linelevel>
+      <classes>
+        <class>
+          <classname>UIBUTTON</classname>
+        </class>
+      </classes>
+    </connection>
+    <connection>
+      <id>5006</id>
+      <facing>6</facing>
+      <connectionname>Apex Stop</connectionname>
       <type>2</type>
       <consumer>False</consumer>
       <audiosource>True</audiosource>

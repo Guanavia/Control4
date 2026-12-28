@@ -8,16 +8,16 @@ local IR_BINDING, SSDP_BINDING, SSDP_PORT, DNS_BINDING = 2, 6001, 1900, 6002
 local SSDP_ADDRESS = "239.255.255.250"
 local SSDP_TARGET = "urn:Nexus21:service:basicevent:1"
 
--- word: sent over IP. ir: code id in driver.xml. link: keypad connection. sent: event id.
+-- word: sent over IP. ir: code id in driver.xml. link: keypad connection. button: one-touch Navigator button. sent: event id.
 local COMMANDS = {
-  ["Home"]              = { word = "HOME",              ir = 1000, link = 301, sent = 8 },
-  ["Memory Position 1"] = { word = "MEMORY POSITION 1", ir = 11,   link = 302, sent = 9 },
-  ["Memory Position 2"] = { word = "MEMORY POSITION 2", ir = 12,   link = 303, sent = 10 },
-  ["Memory Position 3"] = { word = "MEMORY POSITION 3", ir = 13,   link = 304, sent = 11 },
-  ["Stop"]              = { word = "STOP",              ir = 2,    link = 305, sent = 12 },
+  ["Home"]              = { word = "HOME",              ir = 1000, link = 301, button = 5002, sent = 8 },
+  ["Memory Position 1"] = { word = "MEMORY POSITION 1", ir = 11,   link = 302, button = 5003, sent = 9 },
+  ["Memory Position 2"] = { word = "MEMORY POSITION 2", ir = 12,   link = 303, button = 5004, sent = 10 },
+  ["Memory Position 3"] = { word = "MEMORY POSITION 3", ir = 13,   link = 304, button = 5005, sent = 11 },
+  ["Stop"]              = { word = "STOP",              ir = 2,    link = 305, button = 5006, sent = 12 },
 }
-local BY_LINK = {}
-for name, c in pairs(COMMANDS) do BY_LINK[c.link] = name end
+local BY_LINK, BY_BUTTON = {}, {}
+for name, c in pairs(COMMANDS) do BY_LINK[c.link], BY_BUTTON[c.button] = name, name end
 
 local EVENT_ACCEPTED, EVENT_FAILED = 1, 2
 local LED_ON, LED_OFF = "0000ff", "000000"
@@ -541,6 +541,10 @@ local LINK_ACTIONS = { DO_PUSH = "push", DO_CLICK = "click" }
 
 function ReceivedFromProxy(idBinding, strCommand)
   dbg(3, "from connection " .. tostring(idBinding) .. ": " .. tostring(strCommand))
+  if BY_BUTTON[idBinding] then             -- one-touch buttons have no panel: SELECT is the press
+    if strCommand == "SELECT" then send(BY_BUTTON[idBinding]) end
+    return
+  end
   local name = BY_LINK[idBinding]
   if not name then return end               -- opening the panel (SELECT) must never move the mount
   if strCommand == "REQUEST_BUTTON_COLORS" then

@@ -5,7 +5,7 @@ os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)),".."))
 import zipfile,json,xml.etree.ElementTree as E
 from lupa.lua51 import LuaRuntime
 z=zipfile.ZipFile("lensshift_apex_mount.c4z"); root=E.fromstring(z.read("driver.xml")); src=z.read("driver.lua").decode()
-ids=[int(c.findtext("id")) for c in root.iter("connection")]; assert len(ids)==len(set(ids))==7
+ids=[int(c.findtext("id")) for c in root.iter("connection")]; assert len(ids)==len(set(ids))==12
 evid={int(e.findtext("id")):e.findtext("name") for e in root.iter("event")}; irid={int(c.findtext("id")):c.findtext("name") for c in root.iter("ircode")}
 assert len(evid)==7 and len(irid)==5,(evid,irid)
 irc=[c for c in root.iter("connection") if c.findtext(".//classname")=="IR_OUT"]; assert [c.findtext("id") for c in irc]==["2"]
@@ -123,6 +123,13 @@ for i,n in enumerate(names):
     assert json.loads(list(g.posts.values())[-1].split(" ",1)[1])["COMMAND"]==n.upper()
 con={int(c.findtext("id")):c.findtext("connectionname") for c in root.iter("connection")}; assert all(con[301+i]==n+" Button" for i,n in enumerate(names)); ok("all 5 commands from programming, Actions, panel, bound keypad: exactly one send each")
 k=len(g.posts); g.ReceivedFromProxy(5001,"SELECT",L.table()); g.UIRequest("GetState",L.table()); assert len(g.posts)==k; ok("opening the panel never moves the mount")
+prox={int(x.get("proxybindingid")):x.get("name") for x in root.iter("proxy")}; web=[x.get("proxybindingid") for x in root.iter("web_view_url")]; disp=[int(x.get("proxybindingid")) for x in root.iter("navigator_display_option")]
+assert web==["5001"] and sorted(disp)==sorted(prox)==list(range(5001,5007)) and all(b in con for b in prox)
+for i,n in enumerate(names):
+    assert prox[5002+i]=="Apex "+n.replace(" Position",""), prox
+    k=len(g.posts); g.ReceivedFromProxy(5002+i,"SOMETHING_ELSE",L.table()); assert len(g.posts)==k
+    g.ReceivedFromProxy(5002+i,"SELECT",L.table()); g.advance(100); assert len(g.posts)==k+1 and json.loads(list(g.posts.values())[-1].split(" ",1)[1])["COMMAND"]==n.upper()
+ok("one-touch buttons: each sends its own command once, only on SELECT, no web panel")
 E.fromstring(g.ui); OKW.discard("HOME"); g.ExecuteCommand("Home",L.table()); g.advance(100); assert "Unknown Command!" in P(g)["Last Command"] and evid[last(g)[-1]]=="Command Failed"; OKW.add("HOME"); ok("rejected command reported")
 # IR
 k=len(g.posts); P(g)["Control Method"]="IR"; g.OnPropertyChanged("Control Method")
