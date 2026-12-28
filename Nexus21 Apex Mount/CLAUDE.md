@@ -1,9 +1,9 @@
 # Nexus 21 Apex Mount (LensShift)
 
 **Status: OPEN, v0.1.0 (2026-12-28), ON THE BENCH.** On Dave's controller: manual IP goes Online, and
-Home and Memory 1 move the mount from Actions. **Auto discovery still finds nothing (builds 4 and 6),
-cause unknown: get the Print - Detailed output of Find Mounts before changing it again.** Navigator
-button and panel not confirmed. Protocol facts and evidence: `research/PROTOCOL.md`.
+Home and Memory 1 move the mount from Actions. **Auto discovery found nothing in builds 4 and 6.**
+Build 6's log showed 3 SSDP replies from the mount that were then thrown away. Build 8 trusts them
+(decision 12), offline-tested only. Navigator button and panel not confirmed. Protocol facts and evidence: `research/PROTOCOL.md`.
 
 ## Why it exists
 Chowmain's `nexus21_tv_wallmount.c4z` (20210413) failed on Dave's mount: with Debug Mode on Log it
@@ -34,8 +34,11 @@ Chowmain code or files are used or stored here.
    in build 7. Testing is from Actions. Do not retry the keypad.
 11. **Entering a manual IP switches Address Mode to Manual**, and picking a discovered mount switches to
    Auto. Before build 6 a typed IP was silently ignored in Auto (Dave hit it).
-12. **Discovery reads the raw reply text**, not the decoded JSON: a null POSITION may vanish on decode.
-   It was the guess at build 4's 0 found, and it did NOT fix discovery.
+12. **A device that announces itself is trusted.** SSDP replies carrying `nexus21` get 4 tries, use the
+   sender's address (the reply may have no LOCATION), take the MAC from the uuid, and are refused only
+   if the status has VERTICAL (a lift). Addresses from the subnet check still need STATUS and POSITION
+   in the raw text. Exactly why build 6 dropped the mount is NOT known: its lines had scrolled off. The
+   end of every scan now repeats what each announced device said.
 13. **Changing a LIST property's items strands the old value**: Composer showed Debug Mode Off while the
    driver probably still held "Print" (inferred). Unknown values are now reset to Off at load.
 14. **Say up front whether a build restarts Director** (Dave was dropped from the controller by build 6).

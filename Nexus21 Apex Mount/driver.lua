@@ -69,15 +69,17 @@ end
 
 ---------------------------------------------------------------- HTTP
 
+local ERRORS = { [7] = "no reply (nothing accepting connections)", [28] = "no reply (timed out)",
+  [52] = "no reply (connected, then sent nothing)" }
+
 local function request(method, url, body, onDone, timeout)
   dbg(3, ">> " .. method .. " " .. url .. (body and ("  body " .. body) or ""))
   local t = C4:url()
     :OnDone(function(_, responses, errCode, errMsg)
       local r = responses and responses[#responses]
       if errCode ~= 0 or not r then
-        local why = tostring(errMsg or "error") .. ", code " .. tostring(errCode)
-        dbg(3, "<< " .. url .. "  no reply (" .. why .. ")")
-        return onDone(nil, "no reply (" .. why .. ")")
+        dbg(3, "<< " .. url .. "  no reply (" .. tostring(errMsg or "error") .. ")")
+        return onDone(nil, ERRORS[errCode] or ("no reply (error " .. tostring(errCode) .. ")"))
       end
       if (LEVELS[Properties["Debug Mode"]] or 0) >= 3 then
         local h = {}
@@ -210,6 +212,7 @@ local function finishScan()
   local reasons = {}
   for why, count in pairs(scan.reasons) do reasons[#reasons + 1] = count .. " x " .. why end
   table.sort(reasons)
+  for _, line in ipairs(scan.notes) do dbg(1, line) end   -- repeated here: the start of a long log scrolls away
   dbg(1, "scan finished: " .. n .. " Apex found, " .. scan.asked .. " addresses asked, " ..
     scan.answered .. " answered, " .. scan.ssdp .. " discovery replies")
   for _, line in ipairs(reasons) do dbg(2, "  " .. line) end
@@ -232,31 +235,60 @@ local function notApex(body, data, problem)
   end
 end
 
-local function check(scan, ip, timeout, done)
+local function accept(scan, ip, mac, how)
+  scan.found[ip] = mac or ""
+  scan.notes[#scan.notes + 1] = "found an Apex at " .. ip .. (mac and mac ~= "" and (", MAC " .. mac) or ", no MAC given") .. " (" .. how .. ")"
+end
+
+local function cleanMac(text)
+  local hex = tostring(text or ""):gsub("[:-]", ""):upper()
+  return #hex == 12 and (hex:gsub("(%x%x)", "%1:"):sub(1, 17)) or ""
+end
+
+-- known: this address announced itself as a Nexus 21 device ({ mac = ... }). That is trusted, so it
+-- gets several tries and only a clear "I am a lift" rules it out. Any other address gets one strict try.
+local function check(scan, ip, timeout, done, known)
   if scan.checked[ip] then if done then done() end return end
   scan.checked[ip] = true
   scan.pending = scan.pending + 1
   scan.asked = scan.asked + 1
+  local tries = known and 4 or 1
   local function over()
     scan.pending = scan.pending - 1
     if done then done() end
     maybeFinish(scan)
   end
-  getJson(ip, "/api/status", function(data, problem, body)
-    if body then scan.answered = scan.answered + 1 end
-    local why = notApex(body, data, problem)
-    if why then
-      scan.reasons[why] = (scan.reasons[why] or 0) + 1
-      if body then dbg(2, "  " .. ip .. ": " .. why .. ": " .. body:sub(1, 120):gsub("%c", " ")) end
-      return over()
-    end
-    request("GET", "http://" .. ip .. "/api/mac", nil, function(reply)
-      local mac = (reply or ""):match("%x%x[:-]%x%x[:-]%x%x[:-]%x%x[:-]%x%x[:-]%x%x") or ""
-      scan.found[ip] = mac:gsub("-", ":"):upper()
-      dbg(1, "found an Apex at " .. ip .. (mac ~= "" and (", MAC " .. scan.found[ip]) or ", no MAC given"))
-      over()
-    end, 4)
-  end, timeout)
+  local function try()
+    tries = tries - 1
+    getJson(ip, "/api/status", function(data, problem, body)
+      local why = notApex(body, data, problem)
+      if known then
+        dbg(1, "announced device " .. ip .. " says: " .. (body or problem))
+        if not data and tries > 0 then return C4:SetTimer(1500, function() try() end) end
+        if data and not body:find('"VERTICAL"', 1, true) then why = nil end
+      end
+      if body then scan.answered = scan.answered + 1 end
+      if why then
+        scan.reasons[why] = (scan.reasons[why] or 0) + 1
+        if known then
+          scan.notes[#scan.notes + 1] = "Nexus 21 device at " .. ip .. " not used: " .. why
+        elseif body then
+          dbg(2, "  " .. ip .. ": " .. why .. ": " .. body:sub(1, 120):gsub("%c", " "))
+        end
+        return over()
+      end
+      if known and known.mac ~= "" then
+        accept(scan, ip, known.mac, "it announced itself")
+        return over()
+      end
+      request("GET", "http://" .. ip .. "/api/mac", nil, function(reply)
+        local mac = (reply or ""):match("%x%x[:-]%x%x[:-]%x%x[:-]%x%x[:-]%x%x[:-]%x%x")
+        accept(scan, ip, cleanMac(mac), known and "it announced itself" or "found by checking the subnet")
+        over()
+      end, 4)
+    end, timeout)
+  end
+  try()
 end
 
 local function sweep(scan)
@@ -286,12 +318,11 @@ end
 startScan = function(full)
   if isIR() then return dbg(1, "not scanning: Control Method is IR") end
   if gScan then return dbg(1, "a scan is already running") end
-  local scan = { asked = 0, answered = 0, ssdp = 0, reasons = {}, full = full, found = {}, checked = {}, pending = 0, listened = false, swept = not full }
+  local scan = { asked = 0, answered = 0, ssdp = 0, reasons = {}, announced = {}, notes = {}, full = full, found = {}, checked = {}, pending = 0, listened = false, swept = not full }
   gScan = scan
   if not gAddress then setOnline(false, "Searching for a mount...") end
   dbg(1, full and "full scan: asking for mounts, then checking the subnet" or "quick scan: asking for mounts")
   C4:NetConnect(SSDP_BINDING, SSDP_PORT, "UDP")
-  if gAddress then check(scan, gAddress, 5) end   -- a known mount is the best test of the checks
   scan.timer = C4:SetTimer(6000, function()
     scan.timer = nil
     scan.listened = true
@@ -310,13 +341,22 @@ end
 
 function ReceivedFromNetwork(idBinding, nPort, strData, strFrom)
   if idBinding ~= SSDP_BINDING or not gScan then return end
-  dbg(3, "discovery reply: " .. strData:gsub("%c+", " | "))
-  if not strData:lower():find("nexus21", 1, true) then return end
+  dbg(3, "discovery reply from " .. tostring(strFrom) .. ": " .. strData:gsub("%c+", " | "))
+  local text = strData:lower()
+  if not text:find("nexus21", 1, true) then return end
   gScan.ssdp = gScan.ssdp + 1
-  local ip = strData:match("[Ll][Oo][Cc][Aa][Tt][Ii][Oo][Nn]:%s*[Hh][Tt][Tt][Pp]://(%d+%.%d+%.%d+%.%d+)")
-    or tostring(strFrom or ""):match("%d+%.%d+%.%d+%.%d+")     -- sender, given from OS 4.0
-  dbg(2, "Nexus 21 device announced itself at " .. tostring(ip))
-  if ip then check(gScan, ip, 5) end
+  local ip = tostring(strFrom or ""):match("%d+%.%d+%.%d+%.%d+")          -- sender, given from OS 4.0
+    or strData:match("[Ll][Oo][Cc][Aa][Tt][Ii][Oo][Nn]:%s*[Hh][Tt][Tt][Pp]://(%d+%.%d+%.%d+%.%d+)")
+  if not ip then
+    gScan.notes[#gScan.notes + 1] = "a Nexus 21 device replied but gave no address: " .. strData:gsub("%c+", " | ")
+    return
+  end
+  if gScan.announced[ip] then return end
+  gScan.announced[ip] = true
+  dbg(1, "Nexus 21 device announced itself at " .. ip)
+  -- Its id ends in the MAC: uuid:4e455855-3231-4000-8000-<mac>
+  local mac = cleanMac(text:match("4e455855%-3231%-4000%-8000%-(%x%x%x%x%x%x%x%x%x%x%x%x)"))
+  check(gScan, ip, 5, nil, { mac = mac })
 end
 
 ---------------------------------------------------------------- Commands

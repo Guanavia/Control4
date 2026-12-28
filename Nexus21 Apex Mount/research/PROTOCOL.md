@@ -23,7 +23,9 @@ are `UP`, `DOWN`, `MEM1`, `MEM2`, `MEM3`. An Apex rejects them. Lift status has 
 ## Discovery
 
 SSDP M-SEARCH to 239.255.255.250:1900 with `ST: urn:Nexus21:service:basicevent:1`, `MX: 2`. Read from
-the text inside Nexus 21's IP Scanner 2.0.0 (not run). Reply format not yet seen on the wire.
+the text inside Nexus 21's IP Scanner 2.0.0 (not run). Confirmed: Dave's mount answers all 3 requests sent. The
+reply text itself has not been seen yet. The scanner expects a USN of
+`uuid:4e455855-3231-4000-8000-<MAC>` and tells `nexus21-apex` from `nexus21-uch`.
 
 ## IR
 

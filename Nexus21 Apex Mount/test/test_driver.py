@@ -17,7 +17,7 @@ for t in root.iter():
         if "controller://driver/" in v:
             q=v.strip().split("controller://driver/")[1]; assert q.startswith("lensshift_apex_mount/"); assert "www/"+q[21:] in z.namelist(),q
 MOCK='''
-now=0 timers={} events={} vars={} lists={} ir={} proxy={} persist=persist or {} posts={} ui=nil net={} ssdp={} log={}
+now=0 timers={} events={} vars={} lists={} ir={} proxy={} persist=persist or {} posts={} ui=nil net={} fail={} from=nil ssdp={} log={}
 print=function(...) log[#log+1]=table.concat({...}," ") end
 C4={} 
 function C4:ErrorLog(s) log[#log+1]=s end
@@ -37,9 +37,9 @@ function C4:CreateNetworkConnection() end
 function C4:NetDisconnect() end
 function C4:SetTimer(ms,f,rep) assert(ms>0) local t={at=now+ms,ms=ms,f=f,rep=rep} function t:Cancel() self.dead=true end timers[#timers+1]=t return t end
 function C4:NetConnect(b,p,t) C4:SetTimer(5,function() OnConnectionStatusChanged(b,p,"ONLINE") end) end
-function C4:SendToNetwork(b,p,d) assert(d:sub(-4)=="\\r\\n\\r\\n") for _,r in pairs(ssdp) do C4:SetTimer(50,function() ReceivedFromNetwork(b,p,r) end) end end
+function C4:SendToNetwork(b,p,d) assert(d:sub(-4)=="\\r\\n\\r\\n") for _,r in pairs(ssdp) do C4:SetTimer(50,function() ReceivedFromNetwork(b,p,r,from and from[_]) end) end end
 function C4:url() local o={} function o:OnDone(f) self.f=f return self end function o:SetOptions(x) self.o=x return self end
- local function go(s,m,u,b) local ip,path=u:match("^http://([%d%.]+)(/.*)$") local d=net[ip]
+ local function go(s,m,u,b) local ip,path=u:match("^http://([%d%.]+)(/.*)$") local d=net[ip] if d and (fail[ip] or 0)>0 then fail[ip]=fail[ip]-1 C4:SetTimer(20,function() s.f(s,{},52,"Empty reply from server") end) return s end
   if m=="POST" then posts[#posts+1]=ip.." "..b end
   if not d then C4:SetTimer(s.o.connect_timeout*1000,function() s.f(s,{},28,"timed out") end)
   else local r=d[path] if type(r)=="function" or type(r)=="userdata" then r=r(b) end C4:SetTimer(20,function() s.f(s,{{code=r and 200 or 404,body=r or "nope",headers={}}},0) end) end return s end
@@ -71,6 +71,16 @@ L,g=mk(net=[("192.168.1.86",A,"apex")]); g.advance(90000); assert P(g)["Mount Ad
 L,g=mk(net=[("192.168.1.86",A,"apex"),("192.168.1.87",B,"apex")],ssdp=["192.168.1.86"]); g.advance(90000)
 assert P(g)["Mount Address"]=="None" and P(g)["Connection Status"].startswith("2 mounts found"); g.ExecuteCommand("Home",L.table()); assert len(g.posts)==0
 P(g)["Discovered Mounts"]=f"192.168.1.87 ({B})"; g.OnPropertyChanged("Discovered Mounts"); g.advance(100); assert P(g)["Mount Address"]=="192.168.1.87" and P(g)["Connection Status"]=="Online"; ok("two mounts: refuses to guess, pick list works")
+RAW="HTTP/1.1 200 OK\r\nST: urn:Nexus21:service:basicevent:1\r\nUSN: uuid:4e455855-3231-4000-8000-aabbcc000001::urn:Nexus21:service:basicevent:1\r\n\r\n"
+def announced(name,**k):
+    L,g=mk(props={"Debug Mode":"Print - Basic"}); apex(L,"192.168.1.86","zz"); g.ssdp[1]=RAW; g["from"]=L.table_from(["192.168.1.86"])
+    if k.get("fail"): g.fail["192.168.1.86"]=k["fail"]
+    if k.get("body"): g.net["192.168.1.86"]["/api/status"]=k["body"]
+    g.advance(90000); return L,g
+for name,k in (("no address in the reply, only the sender",{}),("mount drops the first 3 requests",{"fail":3}),("status without a POSITION",{"body":'{"STATUS":"OK"}'})):
+    L,g=announced(name,**k); assert P(g)["Mount Address"]=="192.168.1.86" and P(g)["Connection Status"]=="Online" and g.persist["mount"]["mac"]==A,(name,list(g.log.values())); ok("announced: "+name)
+L,g=announced("lift",body='{"STATUS":"OK","VERTICAL":"UP"}'); assert P(g)["Mount Address"]=="None" and any("not used" in x for x in g.log.values()); ok("announced lift is still refused")
+L,g=announced("dead",fail=99); assert P(g)["Mount Address"]=="None" and any("sent nothing" in x for x in list(g.log.values())[-6:]); ok("announced but never answers: the end of the log says so")
 L,g=mk(); g.advance(90000); assert P(g)["Connection Status"].startswith("No mount found"); ok("none found: points to Manual")
 assert P(g)["Manual IP Address"]=="" and "192.168." not in src and "192.168." not in z.read("driver.xml").decode(); ok("clean install: no address built in")
 apex(L,"192.168.1.86",A); g.ExecuteCommand("Check Status",L.table()); assert "run Find Mounts" in list(g.log.values())[-1]; g.advance(9000); assert P(g)["Mount Address"]=="None"; ok("Check Status never starts a scan and says what to do")
