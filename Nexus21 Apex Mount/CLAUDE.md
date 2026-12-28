@@ -62,8 +62,8 @@ Chowmain code or files are used or stored here.
 - [ ] Home, Stop and Memory 1-3 from Actions, programming and a bound keypad
 - [x] Button appears in the Watch menu and works (build 8)
 - [ ] Panel checked on both a touchscreen and the mobile app (2026-12-28: button appears in the phone app; panel buttons there not confirmed)
-- [ ] Halo remote: the button does NOT appear (Dave, 2026-12-28). Likely cause, not proven: `web_view_url` needs a browser and the Halo has none (c4forums topic 42074). 0.9.1 adds five one-touch `uibutton` proxies without a web view (5002-5006: Home, Memory 1-3, Stop; SELECT sends the command). Fallback: Halo custom buttons programmed to the driver's commands
-- [ ] One-touch buttons: do they show on the Halo, does one tap send one command, and do they start hidden in the room menus? Dave: no big deal if the Halo still won't show them
+- [x] Halo remote: DOES NOT WORK, DROPPED BY DAVE (2026-12-28, "let's just not worry about it for now"). Neither the panel button (0.9.0) nor the one-touch buttons without a web view (0.9.1, proxies 5002-5006) appear, and favoriting to the room had no effect. So the web view is not the whole explanation; cause unknown. Untried: Halo custom buttons programmed to the driver's commands
+- [ ] One-touch buttons: one tap sends one command on a touchscreen or the phone app; do they start hidden in the room menus?
 - [x] Our icon shows on a freshly added instance (build 10)
 - [x] Network name shows next to the address (build 10)
 - [x] Stop (Dave, 2026-12-28)
