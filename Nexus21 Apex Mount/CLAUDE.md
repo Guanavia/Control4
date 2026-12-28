@@ -24,8 +24,10 @@ Chowmain code or files are used or stored here.
 7. Nothing is ever logged to file.
 8. **IR Output is connection 2**, shaped like the hardware-proven YAS-209 one (id 1 is reserved for
    serial in a lua_gen driver). Builds 1 and 2 had it on 1; fixed in build 3 before any install.
+9. **No address ships in the driver** (Dave, 2026-12-28): `Manual IP Address` is blank by default.
 
 ## Bench checklist
+- [ ] Clean install, no address entered: Auto Discovery alone gets to Online (Dave's test, 2026-12-28)
 - [ ] Loads in Composer; icon and documentation show
 - [ ] Auto Discovery finds the mount. Does SSDP answer, or only the subnet check? (Debug Mode: Print)
 - [ ] Home, Stop and Memory 1-3 from Actions, programming and a bound keypad
@@ -34,7 +36,6 @@ Chowmain code or files are used or stored here.
 - [ ] Panel in Composer (double-click), touchscreen and mobile. First web view run on this system
 - [ ] What `/api/mac` returns; if no MAC is read, a mount that changes address must be re-picked
 - [ ] IR through an emitter
-- [ ] Before 1.0.0: clear the `Manual IP Address` default (192.168.1.86 is Dave's mount)
 
 ## Build
 `python3 build.py` (needs `lupa`). The package name is baked into driver.xml's `controller://` paths.

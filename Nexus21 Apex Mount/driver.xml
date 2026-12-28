@@ -1,6 +1,6 @@
 <devicedata>
   <name>Nexus 21 Apex Mount (LensShift)</name>
-  <version>3</version>
+  <version>4</version>
   <manufacturer>Nexus 21</manufacturer>
   <model>Apex Mount</model>
   <creator>David Woychek</creator>
@@ -167,7 +167,7 @@
       <property>
         <name>Manual IP Address</name>
         <type>STRING</type>
-        <default>192.168.1.86</default>
+        <default/>
         <readonly>false</readonly>
       </property>
       <property>

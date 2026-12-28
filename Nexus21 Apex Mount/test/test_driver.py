@@ -72,7 +72,9 @@ L,g=mk(net=[("192.168.1.86",A,"apex"),("192.168.1.87",B,"apex")],ssdp=["192.168.
 assert P(g)["Mount Address"]=="None" and P(g)["Connection Status"].startswith("2 mounts found"); g.ExecuteCommand("Home",L.table()); assert len(g.posts)==0
 P(g)["Discovered Mounts"]=f"192.168.1.87 ({B})"; g.OnPropertyChanged("Discovered Mounts"); g.advance(100); assert P(g)["Mount Address"]=="192.168.1.87" and P(g)["Connection Status"]=="Online"; ok("two mounts: refuses to guess, pick list works")
 L,g=mk(); g.advance(60000); assert P(g)["Connection Status"].startswith("No mount found"); ok("none found: points to Manual")
-P(g)["Address Mode"]="Manual"; apex(L,"192.168.1.86",A); g.OnPropertyChanged("Address Mode"); g.advance(100); assert P(g)["Connection Status"]=="Online" and P(g)["Mount Address"]=="192.168.1.86"; ok("manual address works")
+assert P(g)["Manual IP Address"]=="" and "192.168." not in src and "192.168." not in z.read("driver.xml").decode(); ok("clean install: no address built in")
+P(g)["Address Mode"]="Manual"; apex(L,"192.168.1.86",A); g.OnPropertyChanged("Address Mode"); g.advance(100); assert P(g)["Connection Status"]=="Manual IP Address is empty"; g.ExecuteCommand("Home",L.table()); assert len(g.posts)==0 and "no mount address" in P(g)["Last Command"]; ok("manual with no address: says so, sends nothing")
+P(g)["Manual IP Address"]="192.168.1.86"; g.OnPropertyChanged("Manual IP Address"); g.advance(100); assert P(g)["Connection Status"]=="Online" and P(g)["Mount Address"]=="192.168.1.86"; ok("manual address works")
 sv={"mount":{"ip":"192.168.1.86","mac":A}}
 L,g=mk(sv,net=[("192.168.1.99",A,"apex")],ssdp=["192.168.1.99"]); g.advance(240000); assert P(g)["Mount Address"]=="192.168.1.99" and P(g)["Connection Status"]=="Online"; ok("same mount at a new address is followed")
 L,g=mk(sv,net=[("192.168.1.99",B,"apex")],ssdp=["192.168.1.99"]); g.advance(240000); assert P(g)["Mount Address"]=="192.168.1.86" and "not found" in P(g)["Connection Status"] or "Offline" in P(g)["Connection Status"]; g.ExecuteCommand("Home",L.table()); assert list(g.posts.values())[-1].startswith("192.168.1.86"); ok("different mount is never taken over")
