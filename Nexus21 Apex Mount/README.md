@@ -12,4 +12,7 @@ discovery, an Experience button with a five-button panel, and keypad connections
 - `tools/make_icons.py`: draws the icons (`pip install pillow`)
 - `research/`: the mount's IP protocol, and an Insomnia collection for testing it directly
 
+**Version 0.9.0, pre-release.** Works on one real mount over IP; IR, multiple mounts and keypad
+connections are untested on real equipment. The full list is in the driver's documentation.
+
 Status, decisions and the bench checklist: [CLAUDE.md](CLAUDE.md).

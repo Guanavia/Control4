@@ -11,7 +11,8 @@
 | `POST /api/command` `{"COMMAND":"MEMORY POSITION 1"}` | moves to Memory 1 | Confirmed |
 | `POST /api/command` `{"COMMAND":"MEM1"}` | `{"STATUS":"ERROR","EXCEPTION":"Unknown Command!"}` | Confirmed |
 | `MEMORY POSITION 2`, `MEMORY POSITION 3` | same pattern | Assumed, untested |
-| `STOP`, `IN`, `OUT`, `LEFT SWIVEL`, `RIGHT SWIVEL`, `SAVE` | | Listed by Ultamation's Crestron recipe, untested. `SAVE` may overwrite a stored position. |
+| `POST /api/command` `{"COMMAND":"STOP"}` | stops the mount | Confirmed |
+| `IN`, `OUT`, `LEFT SWIVEL`, `RIGHT SWIVEL`, `SAVE` | | Listed by Ultamation's Crestron recipe, untested. `SAVE` may overwrite a stored position. |
 | `GET /api/mac`, `/api/identity`, `/description.xml` | | Paths used by Nexus 21's IP Scanner 2.0.0; replies never seen |
 
 Send `Content-Type: application/json`.

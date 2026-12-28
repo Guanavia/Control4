@@ -1,8 +1,9 @@
 # Nexus 21 Apex Mount (LensShift)
 
-**Status: OPEN, v0.1.0 (2026-12-28), ON THE BENCH.** Working on Dave's controller with build 8: auto
-discovery, commands from Actions, and the Experience button in the Watch menu. Build 10 (network names,
-last-discovered selection, icon path) is offline-tested only. Protocol facts: `research/PROTOCOL.md`.
+**Status: v0.9.0 (2026-12-28), PARKED BY DAVE'S CALL.** Works on his controller. It stays at 0.9 because
+part of it was never tested on real equipment; whoever tests the rest can take it to 1.0.0. The tested
+and untested lists are in `www/documentation/index.html` ("What has been tested"): keep them current.
+Protocol facts: `research/PROTOCOL.md`.
 
 ## Why it exists
 Chowmain's `nexus21_tv_wallmount.c4z` (20210413) failed on Dave's mount: with Debug Mode on Log it
@@ -45,8 +46,8 @@ Chowmain code or files are used or stored here.
 15. **Icon paths in `<small>`, `<large>` and `<proxy>` start BELOW `www/`** (`icons/device_sm.png`), per
    Control4's docs and samples. `www/icons/...` showed the Control4 logo. Icons apply when an instance is
    added, not on update. The YAS-209, YAS-108 and DMX drivers also use `www/icons/...`: worth checking.
-16. **Dave wants Nexus 21's logo as the icon.** Waiting on a file and an OK from Nexus 21: it is their
-   trademark and this is a LensShift driver in a public repo. Then: `tools/make_icons.py logo.png`, build.
+16. **Icon stays ours (Dave, 2026-12-28).** Nexus 21's logo is their trademark and this is a LensShift driver
+   in a public repo; if they want it changed they can ask. `tools/make_icons.py logo.png` swaps it in.
 17. **Network names are a reverse DNS lookup to `<subnet>.1`, shown as given (Dave, 2026-12-28).** His
    Dream Machine Pro returns the mount's own hostname (`omega-0000`), not the UniFi alias, which is not
    in DNS. SETTLED: take what the network gives. Not building a UniFi API lookup: it would put a
@@ -56,15 +57,15 @@ Chowmain code or files are used or stored here.
 
 ## Bench checklist
 - [x] Clean install, no address entered: Auto Discovery alone gets to Online (Dave's test, 2026-12-28)
-- [ ] Loads in Composer; icon and documentation show
-- [ ] Auto Discovery finds the mount. Does SSDP answer, or only the subnet check? (Debug Mode: Print)
+- [x] Loads in Composer; icon and documentation show
+- [x] Auto Discovery finds the mount. Does SSDP answer, or only the subnet check? (Debug Mode: Print)
 - [ ] Home, Stop and Memory 1-3 from Actions, programming and a bound keypad
 - [x] Button appears in the Watch menu and works (build 8)
 - [ ] Panel checked on both a touchscreen and the mobile app
 - [x] Our icon shows on a freshly added instance (build 10)
 - [x] Network name shows next to the address (build 10)
-- [ ] Stop, while the mount is moving. Memory 2 and 3 are not set up on Dave's mount: assumed to work like
-      Memory 1, his call
+- [x] Stop (Dave, 2026-12-28)
+- [ ] Memory 2 and 3: not set up on Dave's mount, assumed to work like Memory 1 (his call)
 - [ ] Two mounts on one network (no second unit to test with)
 - [ ] What `/api/mac` returns; if no MAC is read, a mount that changes address must be re-picked
 - [ ] IR through an emitter
