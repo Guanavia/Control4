@@ -61,7 +61,8 @@ Chowmain code or files are used or stored here.
 - [x] Auto Discovery finds the mount. Does SSDP answer, or only the subnet check? (Debug Mode: Print)
 - [ ] Home, Stop and Memory 1-3 from Actions, programming and a bound keypad
 - [x] Button appears in the Watch menu and works (build 8)
-- [ ] Panel checked on both a touchscreen and the mobile app
+- [ ] Panel checked on both a touchscreen and the mobile app (2026-12-28: button appears in the phone app; panel buttons there not confirmed)
+- [ ] Halo remote: the button does NOT appear (Dave, 2026-12-28). Likely cause, not proven: `web_view_url` needs a browser and the Halo has none (c4forums topic 42074). Options: program Halo custom buttons to the driver's commands, or add extra `uibutton` proxies without a web view, one per command (structural change, restarts Director; untested that these show on Halo)
 - [x] Our icon shows on a freshly added instance (build 10)
 - [x] Network name shows next to the address (build 10)
 - [x] Stop (Dave, 2026-12-28)
